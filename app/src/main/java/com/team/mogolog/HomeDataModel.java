@@ -70,6 +70,18 @@ public final class HomeDataModel extends AndroidViewModel {
         data.setValue(current());
     }
 
+    void noteSaved(Note note) {
+        if (Objects.equals(note.getUid(), owner())
+                && Objects.equals(note.getUid(), current().owner)) {
+            if (current().loading) {
+                // Restart an overlapping read after the write has been acknowledged.
+                reload();
+            } else {
+                data.setValue(current().withNote(note));
+            }
+        }
+    }
+
     String owner() {
         return demo ? DEMO_OWNER : auth.getUid();
     }

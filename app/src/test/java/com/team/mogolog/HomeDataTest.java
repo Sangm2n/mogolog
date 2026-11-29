@@ -66,6 +66,26 @@ public class HomeDataTest {
         return exam;
     }
 
+    @Test
+    public void savedCompletionReplacesOldNoteAndPreservesOtherQuestions() {
+        Score score = score("user", "exam", "수학");
+        score.setWrongNumbers(Arrays.asList(14, 21));
+        Note first = note(14);
+        Note other = note(21);
+        HomeData before = new HomeData("user", Collections.emptyList(),
+                Collections.singletonList(score), Arrays.asList(first, other),
+                true, true, true, false);
+        Note saved = note(14);
+        saved.setComment("조건을 다시 확인함");
+        saved.setDone(false);
+        HomeData after = before.withNote(saved);
+        assertEquals("조건을 다시 확인함", after.note("user_exam_수학_14").getComment());
+        assertFalse(after.reviewItems(id -> null).get(0).done);
+        assertTrue(after.reviewItems(id -> null).get(1).done);
+        assertEquals(2, after.reviewItems(id -> null).size());
+        assertTrue(before.note("user_exam_수학_14").isDone());
+    }
+
     private static Score score(String owner, String exam, String subject) {
         Score score = new Score();
         score.setUid(owner);

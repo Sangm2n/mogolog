@@ -70,6 +70,14 @@ final class HomeData {
         return notesById.get(noteId);
     }
 
+    HomeData withNote(Note note) {
+        Map<String, Note> updated = new HashMap<>(notesById);
+        updated.put(Note.makeId(note.getUid(), note.getExamId(), note.getSubject(),
+                note.getQuestionNumber()), note);
+        return new HomeData(owner, exams, scores, new ArrayList<>(updated.values()),
+                examsAvailable, scoresAvailable, notesAvailable, loading);
+    }
+
     Exam nextExam(long today) {
         Exam next = null;
         long nearest = Long.MAX_VALUE;

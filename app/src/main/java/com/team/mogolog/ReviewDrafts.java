@@ -45,6 +45,16 @@ final class ReviewDrafts {
         preferences.edit().putString(key(noteId) + ".comment", comment).apply();
     }
 
+    boolean hasEdits(String noteId) {
+        return preferences.contains(key(noteId) + ".comment")
+                || preferences.contains(key(noteId) + ".done");
+    }
+
+    void clearEdits(String noteId) {
+        preferences.edit().remove(key(noteId) + ".comment")
+                .remove(key(noteId) + ".done").apply();
+    }
+
     Bitmap photo(String noteId) {
         File file = photoFile(noteId);
         try (java.io.FileInputStream input = new AtomicFile(file).openRead()) {

@@ -199,12 +199,13 @@
                     tools:text="극한값 구할 때 분모 0 되는 조건을 놓침. f(x)가 x=1에서 연속인지 먼저 확인하기! 다음엔 그래프 개형부터 그려볼 것." />
 
                 <TextView
+                    android:id="@+id/question_note_status"
                     style="@style/TextCaption"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/space_8"
-                    android:text="@string/question_saved_locally"
-                    tools:visibility="gone" />
+                    android:accessibilityLiveRegion="polite"
+                    android:text="@string/question_note_loading" />
             </LinearLayout>
 
             <LinearLayout
@@ -256,6 +257,15 @@
                     app:switchMinWidth="44dp"
                     tools:checked="true" />
             </LinearLayout>
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/question_note_save"
+                style="@style/ScreenAction"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_12"
+                android:background="@drawable/bg_button_outline"
+                android:enabled="false"
+                android:text="@string/question_note_save" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
