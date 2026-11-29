@@ -36,6 +36,8 @@ import java.util.List;
 import java.util.Map;
 
 public class ExamInputActivity extends AppCompatActivity {
+    private boolean saving;
+    private boolean savedScoresLoaded;
 
     ActivityExamInputBinding binding;
     private String examId; // intent로 받아올 시험 id
@@ -72,6 +74,7 @@ public class ExamInputActivity extends AppCompatActivity {
                 binding.subjectKorean, binding.subjectMath, binding.subjectEnglish,
                 binding.subjectHistory, binding.subjectInquiry1, binding.subjectInquiry2 };
         for (CheckBox chip : subjectChips) {
+            chip.setEnabled(false);
             chip.setOnClickListener(v -> selectSubject(chip));
         }
 
@@ -322,6 +325,7 @@ public class ExamInputActivity extends AppCompatActivity {
         if (inquiry.size() >= 2) binding.subjectInquiry2.setText(inquiry.get(1));
 
         for (CheckBox c : subjectChips) {
+            c.setEnabled(savedScoresLoaded);
             if (exam.getSubjects().contains(c.getText().toString())) {
                 c.setVisibility(View.VISIBLE);
             } else {
@@ -408,6 +412,8 @@ public class ExamInputActivity extends AppCompatActivity {
                         Score score = doc.toObject(Score.class);
                         saved.put(score.getSubject(), score);
                     }
+                    savedScoresLoaded = true;
+                    updateSubjectChips();
                 });
     }
 
@@ -440,6 +446,7 @@ public class ExamInputActivity extends AppCompatActivity {
 
     // 원점수를 입력한 과목을 전부 검사한 뒤, 선택과목과 과목별 성적을 저장
     void saveAll() {
+        if (saving) return;
         // 지금 보고 있는 과목의 입력도 보관함에 넣기
         if (subject != null) {
             rawDraft.put(subject, binding.examInputRawScore.getText().toString());
@@ -456,12 +463,26 @@ public class ExamInputActivity extends AppCompatActivity {
             // 국어·수학·영어는 100점, 한국사·탐구는 50점 만점
             int max = 50;
             if (name.equals("국어") || name.equals("수학") || name.equals("영어")) max = 100;
-            if (Integer.parseInt(rawText) > max) {
+            int raw;
+            try {
+                raw = Integer.parseInt(rawText);
+            } catch (NumberFormatException invalid) {
+                Toast.makeText(this, name + " 원점수를 숫자로 입력해 주세요", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (raw < 0 || raw > max) {
                 Toast.makeText(this, name + " 원점수는 0~" + max + " 사이로 입력해 주세요", Toast.LENGTH_SHORT).show();
                 return;
             }
             String gradeText = gradeDraft.get(name);
-            if (!gradeText.isEmpty() && (Integer.parseInt(gradeText) < 1 || Integer.parseInt(gradeText) > 9)) {
+            int gradeValue = 0;
+            try {
+                if (!gradeText.isEmpty()) gradeValue = Integer.parseInt(gradeText);
+            } catch (NumberFormatException invalid) {
+                Toast.makeText(this, name + " 등급은 1~9 사이로 입력해 주세요", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (!gradeText.isEmpty() && (gradeValue < 1 || gradeValue > 9)) {
                 Toast.makeText(this, name + " 등급은 1~9 사이로 입력해 주세요", Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -478,7 +499,12 @@ public class ExamInputActivity extends AppCompatActivity {
 
         // 2) 저장
         String uid = FirebaseAuth.getInstance().getUid();
+        if (uid == null) {
+            Toast.makeText(this, "로그인 후 다시 저장해 주세요", Toast.LENGTH_SHORT).show();
+            return;
+        }
         FirebaseFirestore db = FirebaseFirestore.getInstance();
+        com.google.firebase.firestore.WriteBatch batch = db.batch();
 
         // 이 시험에서 고른 선택과목 (시험마다 문서 하나, 덮어씀)
         Map<String, Object> selection = new HashMap<>();
@@ -486,7 +512,7 @@ public class ExamInputActivity extends AppCompatActivity {
         selection.put("math", math);
         if (inquiry.size() >= 1) selection.put("inquiry1", inquiry.get(0));
         if (inquiry.size() >= 2) selection.put("inquiry2", inquiry.get(1));
-        db.collection(FirestorePaths.SELECTIONS).document(uid + "_" + examId).set(selection);
+        batch.set(db.collection(FirestorePaths.SELECTIONS).document(uid + "_" + examId), selection);
 
         // 원점수를 입력한 과목만 scores에 저장 (같은 시험·과목이면 덮어씀)
         for (String name : rawDraft.keySet()) {
@@ -512,13 +538,28 @@ public class ExamInputActivity extends AppCompatActivity {
             score.setGrade(grade);
             score.setWrongNumbers(wrong);
             score.setStatsIncluded(statsAgreed);
-            db.collection(FirestorePaths.SCORES).document(Score.makeId(uid, examId, name)).set(score);
+            batch.set(db.collection(FirestorePaths.SCORES).document(Score.makeId(uid, examId, name)), score);
         }
 
         // 시험 고르기·성적 입력을 닫고 기록 탭으로 돌아가기
-        Toast.makeText(this, count + "과목 저장했어요", Toast.LENGTH_SHORT).show();
-        Intent intent = new Intent(this, MainActivity.class);
-        intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        startActivity(intent);
+        saving = true;
+        binding.examInputSave.setEnabled(false);
+        binding.examInputSave.setText("저장 중...");
+        final int savedCount = count;
+        batch.commit().addOnCompleteListener(task -> {
+            saving = false;
+            if (isFinishing() || isDestroyed()) return;
+            binding.examInputSave.setEnabled(true);
+            binding.examInputSave.setText("저장");
+            if (!uid.equals(FirebaseAuth.getInstance().getUid())) return;
+            if (!task.isSuccessful()) {
+                Toast.makeText(this, "저장하지 못했어요. 연결과 접근 권한을 확인한 뒤 다시 저장해 주세요", Toast.LENGTH_LONG).show();
+                return;
+            }
+            Toast.makeText(this, savedCount + "과목 저장했어요", Toast.LENGTH_SHORT).show();
+            Intent intent = new Intent(this, MainActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(intent);
+        });
     }
 }
