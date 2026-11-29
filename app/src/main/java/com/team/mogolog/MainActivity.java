@@ -116,6 +116,16 @@ public class MainActivity extends AppCompatActivity {
         return true;
     }
 
+    boolean openQuestionCommunity(String examId, String subject, String elective, int number) {
+        CommunitySelection selection = CommunitySelection.create(examId, subject, elective, number);
+        FragmentManager manager = getSupportFragmentManager();
+        if (selection == null || number <= 0 || manager.isStateSaved()) return false;
+        // Fragment results also survive first-time tab creation and a pending exam fetch.
+        manager.setFragmentResult(CommunityFragment.REQUEST_QUESTION, selection.toBundle());
+        bottomNavigation.setSelectedItemId(R.id.nav_community);
+        return true;
+    }
+
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         outState.putInt(STATE_SELECTED_TAB, bottomNavigation.getSelectedItemId());

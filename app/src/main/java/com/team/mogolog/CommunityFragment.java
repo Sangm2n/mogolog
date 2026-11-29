@@ -13,6 +13,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 
+import com.google.android.gms.tasks.Task;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.team.mogolog.model.Exam;
@@ -24,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 
 public class CommunityFragment extends Fragment {
+    static final String REQUEST_QUESTION = "community_question";
+    private static final String STATE_SELECTION = "community_selection";
 
     private CommunityPostsController postsController;
 
@@ -54,6 +57,9 @@ public class CommunityFragment extends Fragment {
 
     private boolean loading = false;
     private long loadVersion = 0;
+    private boolean examsLoaded;
+    private boolean applyingSelection;
+    private CommunitySelection pendingSelection;
 
     public CommunityFragment() {
         super(R.layout.fragment_community);
@@ -87,6 +93,17 @@ public class CommunityFragment extends Fragment {
                 view.findViewById(R.id.buttonCommunityReload);
 
         postsController = new CommunityPostsController(view);
+
+        if (savedInstanceState != null && pendingSelection == null) {
+            pendingSelection = CommunitySelection.fromBundle(savedInstanceState.getBundle(STATE_SELECTION));
+        }
+        getParentFragmentManager().setFragmentResultListener(REQUEST_QUESTION,
+                getViewLifecycleOwner(), (key, result) -> {
+                    CommunitySelection requested = CommunitySelection.fromBundle(result);
+                    if (requested == null) return;
+                    pendingSelection = requested;
+                    if (examsLoaded && !loading) applyPendingSelection();
+                });
 
         setSelectionListener(spinnerExam, position -> {
             if (loading || position >= exams.size()) {
@@ -137,7 +154,9 @@ public class CommunityFragment extends Fragment {
                 return;
             }
 
-            selectedQuestionNumber = questionNumbers.get(position);
+            int number = questionNumbers.get(position);
+            if (selectedQuestionNumber == number) return;
+            selectedQuestionNumber = number;
             showSelection();
         });
 
@@ -154,6 +173,9 @@ public class CommunityFragment extends Fragment {
         }
 
         final long requestVersion = ++loadVersion;
+
+        if (pendingSelection == null) pendingSelection = currentSelection();
+        examsLoaded = false;
 
         postsController.clear();
         loading = true;
@@ -181,9 +203,7 @@ public class CommunityFragment extends Fragment {
         textSelection.setText("시험을 불러오는 중입니다.");
         textStatus.setText("시험 목록을 불러오고 있습니다.");
 
-        FirebaseFirestore.getInstance()
-                .collection(FirestorePaths.EXAMS)
-                .get()
+        fetchExams()
                 .addOnCompleteListener(task -> {
                     // 화면이 닫혔거나 새 요청이 시작됐으면 결과를 무시한다.
                     if (getView() != requestView
@@ -212,27 +232,7 @@ public class CommunityFragment extends Fragment {
                         return;
                     }
 
-                    try {
-                        for (DocumentSnapshot document
-                                : task.getResult().getDocuments()) {
-
-                            Exam exam = document.toObject(Exam.class);
-
-                            if (exam != null) {
-                                exam.setId(document.getId());
-                                exams.add(exam);
-                            }
-                        }
-                    } catch (RuntimeException exception) {
-                        exams.clear();
-                        textSelection.setText(
-                                "시험 데이터 형식을 확인해주세요."
-                        );
-                        textStatus.setText(
-                                exception.getLocalizedMessage()
-                        );
-                        return;
-                    }
+                    exams.addAll(task.getResult());
 
                     // 날짜가 최신인 시험부터 표시한다.
                     exams.sort((first, second) -> {
@@ -275,9 +275,85 @@ public class CommunityFragment extends Fragment {
 
                     setItems(spinnerExam, labels);
                     spinnerExam.setEnabled(true);
-
-                    selectExam(exams.get(0));
+                    examsLoaded = true;
+                    if (pendingSelection != null) {
+                        applyPendingSelection();
+                    } else {
+                        selectExam(exams.get(0));
+                    }
                 });
+    }
+
+    protected Task<List<Exam>> fetchExams() {
+        return FirebaseFirestore.getInstance().collection(FirestorePaths.EXAMS).get()
+                .continueWith(task -> {
+                    if (!task.isSuccessful()) throw task.getException();
+                    List<Exam> result = new ArrayList<>();
+                    for (DocumentSnapshot document : task.getResult().getDocuments()) {
+                        Exam exam = document.toObject(Exam.class);
+                        if (exam != null) {
+                            exam.setId(document.getId());
+                            result.add(exam);
+                        }
+                    }
+                    return result;
+                });
+    }
+
+    private CommunitySelection currentSelection() {
+        return selectedExam == null ? null : CommunitySelection.create(selectedExam.getId(),
+                selectedSubject, selectedElective, selectedQuestionNumber);
+    }
+
+    private void applyPendingSelection() {
+        CommunitySelection target = pendingSelection;
+        if (target == null) return;
+        Exam exam = null;
+        for (Exam item : exams) {
+            if (target.examId.equals(item.getId())) { exam = item; break; }
+        }
+        if (!target.matches(exam)) {
+            // Keep the requested scope for retry. Never show an unrelated first exam instead.
+            postsController.clear();
+            selectedExam = null;
+            selectedSubject = null;
+            selectedElective = null;
+            selectedQuestionNumber = 0;
+            setSelectorsEnabled(false);
+            spinnerExam.setSelection(AdapterView.INVALID_POSITION);
+            setItems(spinnerSubject, new ArrayList<>());
+            setItems(spinnerElective, new ArrayList<>());
+            setItems(spinnerQuestion, new ArrayList<>());
+            textSelection.setText(R.string.community_target_unavailable);
+            textStatus.setText(R.string.community_target_retry);
+            return;
+        }
+
+        applyingSelection = true;
+        selectExam(exam);
+        spinnerExam.setSelection(exams.indexOf(exam));
+        selectedSubject = target.subject;
+        spinnerSubject.setSelection(subjects.indexOf(target.subject));
+        rebuildElectives();
+        selectedElective = target.elective;
+        spinnerElective.setSelection(electives.indexOf(target.elective));
+        rebuildQuestions();
+        selectedQuestionNumber = target.questionNumber;
+        spinnerQuestion.setSelection(questionNumbers.indexOf(target.questionNumber));
+        applyingSelection = false;
+        pendingSelection = null;
+        setSelectorsEnabled(true);
+        // Restore the per-selector availability computed by the rebuilding methods.
+        spinnerElective.setEnabled(electives.size() > 1);
+        spinnerQuestion.setEnabled(questionNumbers.size() > 1);
+        showSelection();
+    }
+
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        CommunitySelection selection = pendingSelection != null ? pendingSelection : currentSelection();
+        if (selection != null) outState.putBundle(STATE_SELECTION, selection.toBundle());
     }
 
     private void selectExam(Exam exam) {
@@ -422,6 +498,7 @@ public class CommunityFragment extends Fragment {
     }
 
     private void showSelection() {
+        if (applyingSelection) return;
         if (selectedExam == null || selectedSubject == null) {
             return;
         }
@@ -508,7 +585,10 @@ public class CommunityFragment extends Fragment {
                             int position,
                             long id) {
 
-                        if (getView() != null && position >= 0) {
+                        // Adapter callbacks can be queued before a programmatic scope change.
+                        if (getView() != null && !loading && !applyingSelection
+                                && spinner.isEnabled() && position >= 0
+                                && position == spinner.getSelectedItemPosition()) {
                             action.onSelected(position);
                         }
                     }
@@ -566,6 +646,7 @@ public class CommunityFragment extends Fragment {
             postsController = null;
         }
         loadVersion++;
+        examsLoaded = false;
 
         spinnerExam.setOnItemSelectedListener(null);
         spinnerSubject.setOnItemSelectedListener(null);

@@ -34,6 +34,7 @@ public class QuestionDetailFragment extends DialogFragment {
     private static final String ELECTIVE = "elective";
 
     private HomeDataModel model;
+    private QuestionNoteModel editor;
     private ReviewDrafts drafts;
     private String owner;
     private String noteId;
@@ -69,6 +70,10 @@ public class QuestionDetailFragment extends DialogFragment {
                 args.getString(FirestorePaths.EXTRA_SUBJECT),
                 args.getInt(FirestorePaths.EXTRA_QUESTION_NUMBER));
         drafts = new ReviewDrafts(requireContext(), owner);
+        editor = new ViewModelProvider(this).get(QuestionNoteModel.class);
+        editor.initialize(owner, args.getString(FirestorePaths.EXTRA_EXAM_ID),
+                args.getString(FirestorePaths.EXTRA_SUBJECT),
+                args.getInt(FirestorePaths.EXTRA_QUESTION_NUMBER), model);
     }
 
     @Override
@@ -87,10 +92,30 @@ public class QuestionDetailFragment extends DialogFragment {
         view.findViewById(R.id.question_error_rate).setVisibility(View.GONE);
         view.findViewById(R.id.question_back).setOnClickListener(button -> dismiss());
         view.findViewById(R.id.question_capture_photo).setOnClickListener(button -> launchCamera());
-        view.findViewById(R.id.question_community_action).setVisibility(View.GONE);
+        View community = view.findViewById(R.id.question_community_action);
+        community.setOnClickListener(button -> {
+            if (!canEdit() || model.isDemo()) {
+                Toast.makeText(requireContext(), R.string.question_community_demo, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (requireActivity() instanceof MainActivity
+                    && ((MainActivity) requireActivity()).openQuestionCommunity(
+                            args.getString(FirestorePaths.EXTRA_EXAM_ID),
+                            args.getString(FirestorePaths.EXTRA_SUBJECT), electiveName, questionNumber)) {
+                // Both dialogs belong to Home; neither should cover the community tab.
+                androidx.fragment.app.Fragment review = getParentFragmentManager()
+                        .findFragmentByTag(HomeReviewDialog.TAG);
+                dismiss();
+                if (review instanceof HomeReviewDialog) ((HomeReviewDialog) review).dismiss();
+            } else {
+                Toast.makeText(requireContext(), R.string.question_community_unavailable, Toast.LENGTH_SHORT).show();
+            }
+        });
 
         TextView comment = view.findViewById(R.id.question_comment);
         SwitchCompat done = view.findViewById(R.id.question_review_done);
+        TextView status = view.findViewById(R.id.question_note_status);
+        TextView save = view.findViewById(R.id.question_note_save);
         // Disable widget state restoration: the account's draft is the source of truth.
         comment.setSaveEnabled(false);
         done.setSaveEnabled(false);
@@ -101,43 +126,38 @@ public class QuestionDetailFragment extends DialogFragment {
                 dismissAllowingStateLoss();
                 return;
             }
-            if (!data.loading) {
-                loadNote(data, comment, done);
+        });
+        comment.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable text) {
+                if (canEdit()) editor.editComment(text.toString());
             }
+        });
+        done.setOnCheckedChangeListener((button, checked) -> {
+            if (canEdit()) editor.editDone(checked);
+        });
+        save.setOnClickListener(button -> {
+            if (editor.isLoaded()) editor.save(); else editor.load();
+        });
+        editor.status().observe(getViewLifecycleOwner(), message -> {
+            if (!canEdit()) return;
+            if (editor.isLoaded()) {
+                if (!comment.getText().toString().equals(editor.comment())) {
+                    comment.setText(editor.comment());
+                }
+                done.setChecked(editor.done());
+            }
+            comment.setEnabled(editor.editable());
+            done.setEnabled(editor.editable());
+            status.setText(message);
+            save.setText(editor.isLoaded() ? R.string.question_note_save : R.string.question_note_retry);
+            save.setEnabled(editor.editable() || message == R.string.question_note_load_failed);
+            community.setEnabled(!editor.isSaving());
         });
         if (canEdit()) {
             showPhoto(view, drafts.photo(noteId));
         }
-    }
-
-    private void loadNote(HomeData data, TextView comment, SwitchCompat done) {
-        if (comment.isEnabled()) {
-            return;
-        }
-        Note remote = data.note(noteId);
-        comment.setText(drafts.comment(noteId, remote != null ? remote.getComment() : null));
-        Boolean localDone = drafts.done(noteId);
-        done.setChecked(localDone != null ? localDone : remote != null && remote.isDone());
-
-        comment.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
-
-            @Override
-            public void afterTextChanged(Editable text) {
-                if (canEdit()) {
-                    drafts.saveComment(noteId, text.toString());
-                }
-            }
-        });
-        done.setOnCheckedChangeListener((button, checked) -> {
-            if (canEdit()) {
-                drafts.saveDone(noteId, checked);
-                model.draftChanged();
-            }
-        });
-        comment.setEnabled(true);
-        done.setEnabled(true);
     }
 
     private boolean canEdit() {

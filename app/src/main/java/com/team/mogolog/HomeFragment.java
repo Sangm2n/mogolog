@@ -29,6 +29,14 @@ public class HomeFragment extends Fragment {
     }
 
     @Override
+    public void onResume() {
+        super.onResume();
+        // MainActivity reuses tab fragments. Returning from score entry or another tab
+        // must read the current account's latest records rather than the first load.
+        new ViewModelProvider(this).get(HomeDataModel.class).reload();
+    }
+
+    @Override
     public void onViewCreated(@NonNull View view, Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
       view.findViewById(R.id.buttonLogout)
