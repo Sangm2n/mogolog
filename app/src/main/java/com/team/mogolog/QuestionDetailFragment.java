@@ -92,7 +92,25 @@ public class QuestionDetailFragment extends DialogFragment {
         view.findViewById(R.id.question_error_rate).setVisibility(View.GONE);
         view.findViewById(R.id.question_back).setOnClickListener(button -> dismiss());
         view.findViewById(R.id.question_capture_photo).setOnClickListener(button -> launchCamera());
-        view.findViewById(R.id.question_community_action).setVisibility(View.GONE);
+        View community = view.findViewById(R.id.question_community_action);
+        community.setOnClickListener(button -> {
+            if (!canEdit() || model.isDemo()) {
+                Toast.makeText(requireContext(), R.string.question_community_demo, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (requireActivity() instanceof MainActivity
+                    && ((MainActivity) requireActivity()).openQuestionCommunity(
+                            args.getString(FirestorePaths.EXTRA_EXAM_ID),
+                            args.getString(FirestorePaths.EXTRA_SUBJECT), electiveName, questionNumber)) {
+                // Both dialogs belong to Home; neither should cover the community tab.
+                androidx.fragment.app.Fragment review = getParentFragmentManager()
+                        .findFragmentByTag(HomeReviewDialog.TAG);
+                dismiss();
+                if (review instanceof HomeReviewDialog) ((HomeReviewDialog) review).dismiss();
+            } else {
+                Toast.makeText(requireContext(), R.string.question_community_unavailable, Toast.LENGTH_SHORT).show();
+            }
+        });
 
         TextView comment = view.findViewById(R.id.question_comment);
         SwitchCompat done = view.findViewById(R.id.question_review_done);
@@ -135,6 +153,7 @@ public class QuestionDetailFragment extends DialogFragment {
             status.setText(message);
             save.setText(editor.isLoaded() ? R.string.question_note_save : R.string.question_note_retry);
             save.setEnabled(editor.editable() || message == R.string.question_note_load_failed);
+            community.setEnabled(!editor.isSaving());
         });
         if (canEdit()) {
             showPhoto(view, drafts.photo(noteId));
