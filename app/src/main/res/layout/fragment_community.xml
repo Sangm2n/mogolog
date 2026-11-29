@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/community_screen"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/bg"
     android:fillViewport="true"
     tools:context=".CommunityFragment">
 
@@ -13,119 +15,180 @@
         android:orientation="vertical"
         android:padding="@dimen/screen_padding">
 
-        <TextView
-            android:id="@+id/community_title"
-            style="@style/TextTitle"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/tab_community" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/community_title"
+                style="@style/TextTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/tab_community" />
+
+            <Button
+                android:id="@+id/buttonCommunityWrite"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:minWidth="72dp"
+                android:enabled="false"
+                android:text="질문하기" />
+        </LinearLayout>
 
         <TextView
+            android:id="@+id/communityScopeSummary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_input"
+            android:clickable="true"
+            android:focusable="true"
+            android:minHeight="52dp"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="12dp"
+            android:text="시험을 불러오는 중입니다…"
+            android:textColor="@color/text_main"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:contentDescription="시험·과목 선택 메뉴 열기" />
+
+        <LinearLayout
+            android:id="@+id/communityScopePanel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="같은 시험의 같은 문항을 함께 이야기해요."
-            android:textSize="14sp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="시험"
-            android:textStyle="bold" />
-
-        <Spinner
-            android:id="@+id/spinnerCommunityExam"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:contentDescription="시험 선택" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="과목"
-            android:textStyle="bold" />
-
-        <Spinner
-            android:id="@+id/spinnerCommunitySubject"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:contentDescription="과목 선택" />
-
-        <LinearLayout
-            android:id="@+id/layoutCommunityElective"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_card"
             android:orientation="vertical"
+            android:padding="12dp"
             android:visibility="gone">
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="공통·선택과목 구분"
-                android:textStyle="bold" />
+                android:text="시험"
+                android:textColor="@color/text_sub" />
 
             <Spinner
-                android:id="@+id/spinnerCommunityElective"
+                android:id="@+id/spinnerCommunityExam"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:contentDescription="시험 선택" />
+
+            <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:contentDescription="공통 또는 선택과목 선택" />
+                android:text="과목"
+                android:textColor="@color/text_sub" />
 
+            <Spinner
+                android:id="@+id/spinnerCommunitySubject"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:contentDescription="과목 선택" />
+
+            <LinearLayout
+                android:id="@+id/layoutCommunityElective"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="공통·선택과목"
+                    android:textColor="@color/text_sub" />
+                <Spinner
+                    android:id="@+id/spinnerCommunityElective"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:contentDescription="공통 또는 선택과목 선택" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/buttonCommunityScopeDone"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_gravity="end"
+                android:text="선택 완료" />
         </LinearLayout>
 
-        <TextView
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_card_muted"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="4dp">
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/bg_card"
+                android:gravity="center"
+                android:text="문항별 질문"
+                android:textColor="@color/text_main"
+                android:textStyle="bold"
+                android:contentDescription="문항별 질문, 선택됨" />
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:enabled="false"
+                android:gravity="center"
+                android:text="채팅 · 준비 중"
+                android:textColor="@color/text_hint" />
+        </LinearLayout>
+
+        <HorizontalScrollView
+            android:id="@+id/communityQuestionStrip"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="문항 번호"
-            android:textStyle="bold" />
+            android:layout_marginTop="8dp"
+            android:scrollbars="none">
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/communityQuestionChips"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:chipSpacingHorizontal="4dp"
+                app:selectionRequired="true"
+                app:singleLine="true"
+                app:singleSelection="true" />
+        </HorizontalScrollView>
 
+        <!-- Retained for team navigation/restoration code; visible selection uses chips. -->
         <Spinner
             android:id="@+id/spinnerCommunityQuestion"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:contentDescription="문항 번호 선택" />
-
+            android:layout_height="48dp"
+            android:visibility="gone" />
         <TextView
             android:id="@+id/textCommunitySelection"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="시험을 불러오는 중입니다."
-            android:textSize="14sp"
-            android:textStyle="bold"
-            android:accessibilityLiveRegion="polite" />
-
-        <Button
-            android:id="@+id/buttonCommunityWrite"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:minHeight="48dp"
-            android:enabled="false"
-            android:text="질문 작성" />
+            android:visibility="gone" />
 
         <ProgressBar
             android:id="@+id/progressCommunity"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="24dp" />
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginTop="16dp"
+            android:layout_gravity="center_horizontal" />
 
         <TextView
             android:id="@+id/textCommunityStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:gravity="center"
-            android:padding="16dp"
+            android:paddingVertical="12dp"
             android:text="시험 목록을 불러오고 있습니다."
+            android:textColor="@color/text_sub"
+            android:textSize="12sp"
             android:accessibilityLiveRegion="polite" />
 
         <LinearLayout
@@ -136,12 +199,10 @@
 
         <Button
             android:id="@+id/buttonCommunityReload"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:minHeight="48dp"
-            android:text="시험 목록 다시 불러오기" />
-
+            style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_gravity="center_horizontal"
+            android:text="새로고침" />
     </LinearLayout>
-
 </ScrollView>
