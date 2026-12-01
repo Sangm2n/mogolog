@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="8dp"
+    android:background="@drawable/bg_card"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="14dp">
+
+    <!-- 문항 번호 (틀린 문항은 빨간 배경) -->
+    <TextView
+        android:id="@+id/question_number"
+        android:layout_width="40dp"
+        android:layout_height="32dp"
+        android:background="@drawable/bg_badge_error"
+        android:gravity="center"
+        android:textColor="@color/error"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        tools:text="14" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="12dp"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/question_title"
+            style="@style/TextBody"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/text_main"
+            android:textStyle="bold"
+            tools:text="14번 문항" />
+
+        <TextView
+            android:id="@+id/question_rate"
+            style="@style/TextBody"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textColor="@color/text_sub"
+            android:textSize="12sp"
+            tools:text="오답률 62%" />
+    </LinearLayout>
+
+    <!-- 정리 상태 -->
+    <TextView
+        android:id="@+id/question_status"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_badge_muted"
+        android:paddingStart="8dp"
+        android:paddingTop="2dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="2dp"
+        android:textColor="@color/text_sub"
+        android:textSize="11sp"
+        tools:text="미정리" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:text="›"
+        android:textColor="@color/text_hint"
+        android:textSize="18sp" />
+</LinearLayout>
