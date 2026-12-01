@@ -38,8 +38,8 @@ public final class QuestionNoteModel extends AndroidViewModel {
 
     void initialize(String owner, String exam, String subject, int number, HomeDataModel home) {
         if (note != null) return;
-        this.home = home;
-        demo = home.isDemo();
+        this.home = home; // 시험 상세에서 열면 null
+        demo = home != null && home.isDemo();
         drafts = new ReviewDrafts(getApplication(), owner);
         id = Note.makeId(owner, exam, subject, number);
         note = new Note();
@@ -58,8 +58,9 @@ public final class QuestionNoteModel extends AndroidViewModel {
     boolean done() { return done; }
 
     private boolean currentOwner() {
-        return !cleared && note.getUid().equals(home.owner())
-                && (demo || note.getUid().equals(FirebaseAuth.getInstance().getUid()));
+        if (cleared) return false;
+        if (home != null && !note.getUid().equals(home.owner())) return false;
+        return demo || note.getUid().equals(FirebaseAuth.getInstance().getUid());
     }
 
     void load() {
@@ -110,7 +111,7 @@ public final class QuestionNoteModel extends AndroidViewModel {
         if (!editable() || value == done) return;
         done = value;
         drafts.saveDone(id, value);
-        home.draftChanged();
+        if (home != null) home.draftChanged();
         status.setValue(demo ? R.string.question_note_demo : R.string.question_note_unsaved);
     }
 
@@ -141,7 +142,7 @@ public final class QuestionNoteModel extends AndroidViewModel {
                     note.setComment(comment);
                     note.setDone(done);
                     drafts.clearEdits(id);
-                    home.noteSaved(note);
+                    if (home != null) home.noteSaved(note);
                     status.setValue(R.string.question_note_saved);
                 });
     }
