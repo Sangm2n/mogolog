@@ -165,9 +165,9 @@ public class ExamListFragment extends Fragment {
             // 날짜 대신 과목별 점수
             cardBinding.examCardDetail.setText(scoreText.get(exam.getId()));
 
-            // 카드 누르기 → 지금은 성적 입력 (시험 상세를 만들면 바꾸기)
+            // 카드 누르기 → 시험 상세
             itemView.setOnClickListener(v -> {
-                Intent intent = new Intent(requireContext(), ExamInputActivity.class);
+                Intent intent = new Intent(requireContext(), ExamDetailActivity.class);
                 intent.putExtra(FirestorePaths.EXTRA_EXAM_ID, exam.getId());
                 startActivity(intent);
             });

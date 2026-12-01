@@ -240,8 +240,8 @@
         <RelativeLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:layout_marginBottom="8dp">
+            android:layout_marginTop="10dp"
+            android:layout_marginBottom="4dp">
 
             <TextView
                 android:id="@+id/exam_detail_list_title"
@@ -249,19 +249,20 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_alignParentStart="true"
+                android:layout_centerVertical="true"
                 android:textColor="@color/text_main"
                 android:textSize="15sp"
                 android:textStyle="bold"
                 tools:text="틀린 문항 4개" />
 
-            <TextView
+            <com.google.android.material.materialswitch.MaterialSwitch
                 android:id="@+id/exam_detail_show_all"
-                style="@style/TextBody"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_alignParentEnd="true"
-                android:text="전체 문항 보기"
-                android:textColor="@color/primary"
+                android:layout_centerVertical="true"
+                android:text="전체 문항"
+                android:textColor="@color/text_sub"
                 android:textSize="13sp" />
         </RelativeLayout>
 

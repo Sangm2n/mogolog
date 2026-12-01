@@ -25,6 +25,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.DialogFragment;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.google.firebase.auth.FirebaseAuth;
 import com.team.mogolog.model.FirestorePaths;
 import com.team.mogolog.model.Note;
 
@@ -59,11 +60,29 @@ public class QuestionDetailFragment extends DialogFragment {
         return fragment;
     }
 
+    // 홈 화면 없이 열기 (시험 상세에서 사용): 로그인한 사용자의 노트를 연다
+    static QuestionDetailFragment forQuestion(String examId, String subject, String elective, int number) {
+        Bundle args = new Bundle();
+        args.putString(OWNER, FirebaseAuth.getInstance().getUid());
+        args.putString(FirestorePaths.EXTRA_EXAM_ID, examId);
+        args.putString(FirestorePaths.EXTRA_SUBJECT, subject);
+        args.putInt(FirestorePaths.EXTRA_QUESTION_NUMBER, number);
+        args.putString(ELECTIVE, elective);
+        QuestionDetailFragment fragment = new QuestionDetailFragment();
+        fragment.setArguments(args);
+        return fragment;
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setStyle(STYLE_NO_FRAME, R.style.Theme_Mogolog);
-        model = new ViewModelProvider(requireParentFragment()).get(HomeDataModel.class);
+        // 홈에서 열면 홈 데이터를 쓰고, 시험 상세에서 열면 홈 데이터 없이(null) 동작
+        if (getParentFragment() != null) {
+            model = new ViewModelProvider(requireParentFragment()).get(HomeDataModel.class);
+        } else {
+            model = null;
+        }
         Bundle args = requireArguments();
         owner = args.getString(OWNER);
         noteId = Note.makeId(owner, args.getString(FirestorePaths.EXTRA_EXAM_ID),
@@ -94,7 +113,7 @@ public class QuestionDetailFragment extends DialogFragment {
         view.findViewById(R.id.question_capture_photo).setOnClickListener(button -> launchCamera());
         View community = view.findViewById(R.id.question_community_action);
         community.setOnClickListener(button -> {
-            if (!canEdit() || model.isDemo()) {
+            if (!canEdit() || (model != null && model.isDemo())) {
                 Toast.makeText(requireContext(), R.string.question_community_demo, Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -121,12 +140,14 @@ public class QuestionDetailFragment extends DialogFragment {
         done.setSaveEnabled(false);
         comment.setEnabled(false);
         done.setEnabled(false);
-        model.data().observe(getViewLifecycleOwner(), data -> {
-            if (!canEdit()) {
-                dismissAllowingStateLoss();
-                return;
-            }
-        });
+        if (model != null) {
+            model.data().observe(getViewLifecycleOwner(), data -> {
+                if (!canEdit()) {
+                    dismissAllowingStateLoss();
+                    return;
+                }
+            });
+        }
         comment.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
@@ -161,6 +182,7 @@ public class QuestionDetailFragment extends DialogFragment {
     }
 
     private boolean canEdit() {
+        if (model == null) return owner != null && owner.equals(FirebaseAuth.getInstance().getUid());
         return owner != null && owner.equals(model.owner());
     }
 
@@ -217,6 +239,15 @@ public class QuestionDetailFragment extends DialogFragment {
                     bottom + Math.max(bars.bottom, ime));
             return insets;
         });
+    }
+
+    // 시험 상세에서 열었으면 닫힐 때 정리 상태 새로고침
+    @Override
+    public void onDismiss(@NonNull android.content.DialogInterface dialog) {
+        super.onDismiss(dialog);
+        if (getActivity() instanceof ExamDetailActivity) {
+            ((ExamDetailActivity) getActivity()).loadNotes();
+        }
     }
 
     @Override
