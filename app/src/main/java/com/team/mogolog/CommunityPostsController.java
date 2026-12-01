@@ -1,6 +1,7 @@
 package com.team.mogolog;
 
 import android.content.Context;
+import android.content.Intent;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.util.Base64;
@@ -15,7 +16,6 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.appcompat.app.AlertDialog;
 
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.firebase.Timestamp;
@@ -45,7 +45,6 @@ public final class CommunityPostsController {
     private final Button write;
     private ListenerRegistration registration;
     private BottomSheetDialog composer;
-    private AlertDialog preview;
     private boolean active;
     private boolean destroyed;
     private long revision;
@@ -131,7 +130,7 @@ public final class CommunityPostsController {
                         status.setText("아직 등록된 질문이 없습니다. 첫 질문을 남겨보세요.");
                         return;
                     }
-                    status.setText("최근 질문 " + snapshot.size() + "개 (최대 50개)");
+                    status.setText("최근 질문 " + snapshot.size() + "개");
                     for (DocumentSnapshot post : snapshot.getDocuments()) addPost(post);
                 });
     }
@@ -144,32 +143,68 @@ public final class CommunityPostsController {
     private void addPost(DocumentSnapshot post) {
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(dp(12), dp(16), dp(12), dp(16));
+        row.setPadding(dp(16), dp(14), dp(16), dp(14));
+        row.setBackgroundResource(R.drawable.bg_card);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(12);
+        row.setLayoutParams(params);
+
+        LinearLayout header = new LinearLayout(context);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
         Long number = post.getLong("questionNumber");
-        TextView title = label((number == null ? "" : number + "번 · ")
-                + string(post, "title"), 16);
+        TextView badge = label(number == null ? "질문" : number + "번", 12);
+        badge.setTextColor(color(R.color.primary));
+        badge.setTypeface(null, android.graphics.Typeface.BOLD);
+        badge.setBackgroundResource(R.drawable.bg_badge_kice);
+        badge.setPadding(dp(8), dp(3), dp(8), dp(3));
+        badge.setLayoutParams(new LinearLayout.LayoutParams(-2, -2));
+        header.addView(badge);
+        // Answer counts are shown only after the answer feature stores a real count.
+        Object countValue = post.get("answerCount");
+        if (countValue == null) countValue = 0L;
+        if (countValue instanceof Number) {
+            TextView count = label("답변 " + ((Number) countValue).longValue(), 12);
+            count.setTextColor(color(R.color.text_sub));
+            count.setGravity(android.view.Gravity.END);
+            count.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+            header.addView(count);
+        }
+        row.addView(header);
+        TextView title = label(string(post, "title"), 16);
+        title.setTextColor(color(R.color.text_main));
         title.setTypeface(null, android.graphics.Typeface.BOLD);
+        title.setMaxLines(2);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        title.setPadding(0, dp(8), 0, dp(6));
         row.addView(title);
         String date = "전송 중";
         Timestamp timestamp = post.getTimestamp("createdAt");
         if (timestamp != null) {
-            date = new SimpleDateFormat("MM/dd HH:mm", Locale.KOREA)
-                    .format(timestamp.toDate());
+            long elapsed = Math.max(0, System.currentTimeMillis() - timestamp.toDate().getTime());
+            if (elapsed < 60000) date = "방금 전";
+            else if (elapsed < 3600000) date = (elapsed / 60000) + "분 전";
+            else if (elapsed < 86400000) date = (elapsed / 3600000) + "시간 전";
+            else date = new SimpleDateFormat("yyyy.MM.dd", Locale.KOREA).format(timestamp.toDate());
         }
-        row.addView(label(string(post, "nickname") + " · " + date, 12));
-        row.setBackgroundResource(android.R.drawable.list_selector_background);
+        TextView meta = label(string(post, "nickname") + " · " + date, 12);
+        meta.setTextColor(color(R.color.text_hint));
+        row.addView(meta);
+        row.setFocusable(true);
+        row.setClickable(true);
+        android.util.TypedValue selectable = new android.util.TypedValue();
+        context.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, selectable, true);
+        if (selectable.resourceId != 0) row.setForeground(
+                androidx.core.content.ContextCompat.getDrawable(context, selectable.resourceId));
         row.setOnClickListener(v -> {
-            preview = new AlertDialog.Builder(context)
-                    .setTitle(string(post, "title"))
-                    .setMessage(string(post, "nickname") + "\n\n" + string(post, "content"))
-                    .setPositiveButton("닫기", null)
-                    .create();
-            preview.show();
+            Intent intent = new Intent(context, PostDetailActivity.class);
+            intent.putExtra(PostDetailActivity.EXTRA_POST_ID, post.getId());
+            context.startActivity(intent);
         });
         list.addView(row);
-        View divider = new View(context);
-        divider.setBackgroundColor(0xFFE0E0E0);
-        list.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
+    }
+
+    private int color(int resource) {
+        return androidx.core.content.ContextCompat.getColor(context, resource);
     }
 
     private void compose() {
@@ -229,9 +264,9 @@ public final class CommunityPostsController {
         submit.setText("질문 등록");
         form.addView(submit);
         dialog.setContentView(scroll);
-        dialog.getWindow().setSoftInputMode(
-                android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         dialog.show();
+        if (dialog.getWindow() != null) dialog.getWindow().setSoftInputMode(
+                android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
         submit.setOnClickListener(v -> {
             String titleValue = title.getText().toString().trim();
@@ -271,6 +306,7 @@ public final class CommunityPostsController {
                         data.put("title", titleValue);
                         data.put("content", contentValue);
                         data.put("createdAt", FieldValue.serverTimestamp());
+                        data.put("answerCount", 0L);
                         List<String> keys = new ArrayList<>();
                         keys.add(scopeKey(targetExam, targetSubject, targetElective, 0));
                         keys.add(scopeKey(targetExam, targetSubject, targetElective, number));
@@ -324,7 +360,6 @@ public final class CommunityPostsController {
         destroyed = true;
         stopListener();
         if (composer != null) composer.dismiss();
-        if (preview != null) preview.dismiss();
         write.setOnClickListener(null);
     }
 }

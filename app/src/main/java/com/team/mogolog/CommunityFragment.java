@@ -5,6 +5,11 @@ import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import androidx.core.content.ContextCompat;
+import com.google.android.material.chip.Chip;
+import com.google.android.material.chip.ChipGroup;
 import android.widget.ProgressBar;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -30,6 +35,10 @@ public class CommunityFragment extends Fragment {
 
     private CommunityPostsController postsController;
 
+    private TextView scopeSummary;
+    private View scopePanel;
+    private ChipGroup questionChips;
+    private HorizontalScrollView questionStrip;
     private Spinner spinnerExam;
     private Spinner spinnerSubject;
     private Spinner spinnerElective;
@@ -162,6 +171,19 @@ public class CommunityFragment extends Fragment {
 
         buttonReload.setOnClickListener(v -> loadExams());
 
+        scopeSummary = view.findViewById(R.id.communityScopeSummary);
+        scopePanel = view.findViewById(R.id.communityScopePanel);
+        questionChips = view.findViewById(R.id.communityQuestionChips);
+        questionStrip = view.findViewById(R.id.communityQuestionStrip);
+        scopeSummary.setOnClickListener(v -> {
+            boolean opening = scopePanel.getVisibility() != View.VISIBLE;
+            scopePanel.setVisibility(opening ? View.VISIBLE : View.GONE);
+            scopeSummary.setContentDescription(opening
+                    ? "시험·과목 선택 메뉴 닫기" : "시험·과목 선택 메뉴 열기");
+        });
+        view.findViewById(R.id.buttonCommunityScopeDone).setOnClickListener(v ->
+                scopePanel.setVisibility(View.GONE));
+
         loadExams();
     }
 
@@ -178,6 +200,8 @@ public class CommunityFragment extends Fragment {
         examsLoaded = false;
 
         postsController.clear();
+        questionChips.removeAllViews();
+        scopeSummary.setText("시험을 불러오는 중입니다…");
         loading = true;
 
         selectedExam = null;
@@ -216,6 +240,8 @@ public class CommunityFragment extends Fragment {
                     buttonReload.setEnabled(true);
 
                     if (!task.isSuccessful()) {
+                        scopeSummary.setText("시험 목록 다시 불러오기");
+                        scopePanel.setVisibility(View.VISIBLE);
                         textSelection.setText(
                                 "시험 목록을 불러오지 못했습니다."
                         );
@@ -248,6 +274,7 @@ public class CommunityFragment extends Fragment {
                     });
 
                     if (exams.isEmpty()) {
+                        scopeSummary.setText("등록된 시험이 없습니다");
                         textSelection.setText("등록된 시험이 없습니다.");
                         textStatus.setText(
                                 "Firestore의 exams에 시험을 등록해주세요."
@@ -324,6 +351,9 @@ public class CommunityFragment extends Fragment {
             setItems(spinnerSubject, new ArrayList<>());
             setItems(spinnerElective, new ArrayList<>());
             setItems(spinnerQuestion, new ArrayList<>());
+            scopeSummary.setText(R.string.community_target_unavailable);
+            scopePanel.setVisibility(View.VISIBLE);
+            questionChips.removeAllViews();
             textSelection.setText(R.string.community_target_unavailable);
             textStatus.setText(R.string.community_target_retry);
             return;
@@ -389,6 +419,8 @@ public class CommunityFragment extends Fragment {
             spinnerQuestion.setEnabled(false);
             layoutElective.setVisibility(View.GONE);
 
+            scopeSummary.setText("과목 정보가 없는 시험입니다");
+            questionChips.removeAllViews();
             textSelection.setText("이 시험에는 과목 정보가 없습니다.");
             textStatus.setText(
                     "시험 데이터의 subjects를 확인해주세요."
@@ -536,6 +568,10 @@ public class CommunityFragment extends Fragment {
         );
 
         textSelection.setText(summary.toString());
+        String scope = examName + " · " + selectedSubject;
+        if (hasElective) scope += "(" + (selectedElective == null ? "공통" : selectedElective) + ")";
+        scopeSummary.setText(scope + "  ▾");
+        renderQuestionChips();
 
         if (getQuestionCount() <= 0) {
             postsController.clear();
@@ -548,6 +584,48 @@ public class CommunityFragment extends Fragment {
                     selectedExam.getId(), examName, selectedSubject,
                     selectedElective, selectedQuestionNumber, questionNumbers
             );
+        }
+    }
+
+    private void renderQuestionChips() {
+        questionChips.setOnCheckedStateChangeListener(null);
+        questionChips.removeAllViews();
+        for (Integer number : questionNumbers) {
+            Chip chip = new Chip(requireContext());
+            chip.setId(View.generateViewId());
+            chip.setText(number == 0 ? "전체" : number + "번");
+            chip.setCheckable(true);
+            chip.setChecked(number == selectedQuestionNumber);
+            chip.setEnsureMinTouchTargetSize(true);
+            chip.setChipMinHeight(32 * getResources().getDisplayMetrics().density);
+            chip.setChipBackgroundColor(android.content.res.ColorStateList.valueOf(
+                    ContextCompat.getColor(requireContext(), number == selectedQuestionNumber
+                            ? R.color.text_main : R.color.card)));
+            chip.setTextColor(ContextCompat.getColor(requireContext(),
+                    number == selectedQuestionNumber ? R.color.white : R.color.text_sub));
+            chip.setChipStrokeWidth(getResources().getDisplayMetrics().density);
+            chip.setChipStrokeColor(ContextCompat.getColorStateList(requireContext(), R.color.line));
+            chip.setOnClickListener(v -> {
+                if (number == selectedQuestionNumber) {
+                    chip.setChecked(true);
+                    return;
+                }
+                selectedQuestionNumber = number;
+                spinnerQuestion.setSelection(questionNumbers.indexOf(number));
+                showSelection();
+            });
+            questionChips.addView(chip);
+        }
+        // Keep a restored/deep-linked question visible without resetting ordinary scrolling.
+        if (selectedQuestionNumber != 0) {
+            final int number = selectedQuestionNumber;
+            questionStrip.post(() -> {
+                if (getView() == null || number != selectedQuestionNumber) return;
+                int index = questionNumbers.indexOf(number);
+                View chip = index >= 0 ? questionChips.getChildAt(index) : null;
+                if (chip != null) questionStrip.smoothScrollTo(Math.max(0,
+                        chip.getLeft() - questionStrip.getWidth() / 2 + chip.getWidth() / 2), 0);
+            });
         }
     }
 
