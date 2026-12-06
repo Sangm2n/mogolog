@@ -124,6 +124,9 @@ public class QuestionCameraContractTest {
             BitmapDrawable drawable = (BitmapDrawable) image.getDrawable();
             assertEquals(120, drawable.getBitmap().getWidth());
             assertEquals(80, drawable.getBitmap().getHeight());
+            android.view.View upload = question(activity).requireView().findViewById(R.id.question_photo_upload);
+            assertEquals(android.view.View.VISIBLE, upload.getVisibility());
+            assertFalse("Demo photos must never upload to Firebase", upload.isEnabled());
         });
     }
 

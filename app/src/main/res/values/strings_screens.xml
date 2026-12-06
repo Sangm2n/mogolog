@@ -57,6 +57,17 @@
     <string name="question_camera_unavailable">사용 가능한 카메라 앱이 없어요.</string>
     <string name="question_camera_denied">카메라를 열 수 없어요. 카메라 앱 설정을 확인한 뒤 다시 시도해 주세요.</string>
     <string name="question_photo_processing">사진을 준비하고 있어요.</string>
+    <string name="question_photo_upload">사진 업로드</string>
+    <string name="question_photo_upload_retry">사진 업로드 다시 시도</string>
+    <string name="question_photo_upload_preparing">업로드할 사진을 준비하고 있어요.</string>
+    <string name="question_photo_upload_progress">사진 업로드 중 · %1$d%%</string>
+    <string name="question_photo_upload_saving">사진 저장을 마무리하고 있어요.</string>
+    <string name="question_photo_upload_saved">사진을 저장했어요.</string>
+    <string name="question_photo_upload_prepare_failed">사진을 준비하지 못했어요. 다시 시도해 주세요.</string>
+    <string name="question_photo_upload_failed">사진을 업로드하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.</string>
+    <string name="question_photo_upload_save_failed">사진 전송은 끝났지만 저장을 마치지 못했어요. 다시 시도해 주세요.</string>
+    <string name="question_photo_upload_account">로그인 상태가 바뀌었어요. 다시 로그인한 뒤 시도해 주세요.</string>
+    <string name="question_photo_upload_demo">예시 데이터에서는 사진이 이 기기에만 저장돼요.</string>
     <string name="question_photo_save_error">기기에 사진을 저장하지 못했어요.</string>
     <string name="question_saved_locally">코멘트와 완료 상태는 이 기기에 저장돼요.</string>
 </resources>

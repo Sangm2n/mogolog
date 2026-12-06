@@ -29,6 +29,7 @@ public final class QuestionNoteModel extends AndroidViewModel {
     private boolean loaded;
     private boolean saving;
     private boolean cleared;
+    private boolean photoUpdated;
     private String comment;
     private boolean done;
 
@@ -91,8 +92,10 @@ public final class QuestionNoteModel extends AndroidViewModel {
     private void finishLoad(Note remote) {
         loading = false;
         loaded = true;
-        note.setPhotoUrl(remote == null ? null : remote.getPhotoUrl());
-        note.setPhotoStoragePath(remote == null ? null : remote.getPhotoStoragePath());
+        if (!photoUpdated) {
+            note.setPhotoUrl(remote == null ? null : remote.getPhotoUrl());
+            note.setPhotoStoragePath(remote == null ? null : remote.getPhotoStoragePath());
+        }
         comment = drafts.comment(id, remote == null ? "" : remote.getComment());
         if (comment == null) comment = "";
         Boolean localDone = drafts.done(id);
@@ -106,6 +109,13 @@ public final class QuestionNoteModel extends AndroidViewModel {
         comment = value;
         drafts.saveComment(id, value);
         status.setValue(demo ? R.string.question_note_demo : R.string.question_note_unsaved);
+    }
+
+    void photoSaved(String path, String url) {
+        if (!currentOwner()) return;
+        photoUpdated = true;
+        note.setPhotoUrl(url);
+        note.setPhotoStoragePath(path);
     }
 
     void editDone(boolean value) {

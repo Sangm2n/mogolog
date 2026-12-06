@@ -124,6 +124,25 @@
                 android:accessibilityLiveRegion="polite"
                 android:visibility="gone" />
 
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/question_photo_upload"
+                style="@style/ScreenAction"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_8"
+                android:background="@drawable/bg_button_outline"
+                android:enabled="false"
+                android:text="@string/question_photo_upload"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/question_photo_upload_status"
+                style="@style/TextCaption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite"
+                android:visibility="gone" />
+
             <androidx.constraintlayout.widget.ConstraintLayout
                 android:id="@+id/question_badges"
                 android:layout_width="match_parent"

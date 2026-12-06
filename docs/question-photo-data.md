@@ -2,7 +2,8 @@
 
 안재한 담당 B7-1(오답 정리 데이터 구조), B10-1(사용자별 사진 경로)의 기준입니다.
 데이터 모델, 경로 생성, 부분 저장 값과 검증을 준비했고 원본 사진 촬영도 연결했습니다.
-실제 Storage 업로드/다운로드, 보안 규칙 배포는 후속 단계입니다.
+업로드용 축소·압축과 Firebase Storage 업로드, 사진 주소 저장을 연결했습니다.
+서버 사진을 화면에 불러오는 작업과 보안 규칙 배포는 별도로 진행합니다.
 
 ## Firestore 오답 문서
 
@@ -57,7 +58,7 @@ users/{uid}/notes/{examId}/{subject}/{questionNumber}/{새 UUID}.jpg
 - 촬영 성공 후 읽을 수 있는 JPEG인지 확인하고, 원본 바이트를 `AtomicFile`로
   기존 `noBackupFilesDir/question_review_photos/{계정·문항 키}.jpg`에 교체 저장합니다.
   원본 해상도와 EXIF는 유지합니다. 미리보기 비트맵만 긴 변 2048px 이하로 읽고
-  EXIF의 회전·반전 정보를 반영합니다. 업로드용 축소·압축은 다음 단계입니다.
+  EXIF의 회전·반전 정보를 반영합니다.
 - 취소, 빈 파일, 읽을 수 없는 사진, 카메라 앱 부재/실행 거부는 기존 사진을 유지합니다.
   촬영 처리와 미리보기 읽기는 작업 스레드에서 수행합니다.
 - 촬영 파일 이름과 성공 결과를 `SavedStateHandle`에 보관합니다. 화면 회전 시 진행 중
@@ -72,7 +73,8 @@ users/{uid}/notes/{examId}/{subject}/{questionNumber}/{새 UUID}.jpg
 
 ## 서로 덮어쓰지 않는 저장
 
-`NoteUpdates`가 반환하는 값은 반드시 `set(fields, SetOptions.merge())`로 저장합니다.
+`NoteUpdates`가 반환하는 값은 반드시 `set(fields, SetOptions.merge())`로 부분 저장합니다.
+사진 주소는 서버 응답을 확인하는 Firestore 트랜잭션 안에서 같은 merge 옵션으로 저장합니다.
 전체 `Note` 객체 저장은 오래된 사진 주소나 코멘트를 덮어쓸 수 있으므로 사용하지 않습니다.
 
 | 저장 작업 | 전송할 값 | 전송하지 않는 값 |
@@ -81,7 +83,7 @@ users/{uid}/notes/{examId}/{subject}/{questionNumber}/{새 UUID}.jpg
 | `NoteUpdates.photo(note, storagePath, downloadUrl)` | 문항 식별값, `photoUrl`, `photoStoragePath` | `comment`, `done` |
 
 코멘트 저장에는 이미 `NoteUpdates.content()`를 적용했습니다.
-사진용 `NoteUpdates.photo()`는 후속 업로드 작업에서 아래 순서로 연결합니다.
+사진용 `NoteUpdates.photo()`는 아래 업로드 흐름에 적용했습니다.
 
 1. 문항 사진을 JPEG로 준비하고 새 Storage 경로를 생성합니다.
 2. 현재 로그인 UID와 문항 소유자가 같은지 확인하고 업로드합니다.
@@ -93,13 +95,46 @@ users/{uid}/notes/{examId}/{subject}/{questionNumber}/{새 UUID}.jpg
 이 단계에서는 사진 삭제/기존 파일 정리를 실행하지 않습니다. 파일 정리는 후속 단계에서
 실제 참조 여부와 저장 성공을 확인한 뒤 별도로 처리합니다.
 
+## 축소·업로드와 재시도
+
+문항 상세에서 촬영 후 **사진 업로드**를 누릅니다. 코멘트 저장 버튼과 독립적으로 동작합니다.
+예시 데이터 모드는 기기에만 저장하며 실제 업로드를 시작하지 않습니다.
+
+- `PhotoUploadStore`는 원본 SHA-256으로 사진 버전을 구분합니다. 같은 사진의 재시도는
+  같은 Storage 경로를 사용하고, 내용이 바뀐 재촬영 사진에는 새 경로를 발급합니다.
+- `PhotoPreview`로 긴 변 2048px 이하의 방향 보정된 비트맵을 읽고 JPEG 품질 85로 인코딩합니다.
+  결과가 2MiB를 넘으면 가로·세로를 3/4로 줄여 다시 인코딩합니다. 원본 파일은 유지합니다.
+  새 JPEG에는 원본의 EXIF/GPS 태그를 복사하지 않습니다.
+- 압축 파일은 앱 캐시 `question_photo_uploads/{Storage 파일 UUID}.jpg`에 저장합니다.
+  `FirebasePhotoUploadGateway`가 `image/jpeg` 메타데이터를 지정해 `putFile()`로 전송합니다.
+- 파일 전송, 다운로드 URL 취득, URL의 기기 내 재시도 기록 저장, Firestore 부분 저장,
+  서버 성공 응답 순으로 처리합니다. 업로드 100% 표시가 주소 저장 완료를 뜻하지 않습니다.
+- 주소 저장은 `runTransaction()`으로 실행합니다. 오프라인 쓰기 큐의 완료를 성공으로 취급하지
+  않으며, 서버 응답까지 **사진 저장을 마무리하고 있어요**를 표시합니다.
+- 전송 실패 시 원본과 재시도 경로를 유지합니다. URL까지 받은 뒤 주소 저장이 실패하면
+  화면을 닫았다 다시 열어도 파일 재전송 없이 주소 저장부터 재시도합니다.
+- 성공 시 업로드 완료 기록을 남기고 압축 캐시를 삭제합니다. 기존 서버 사진과 실패한 업로드
+  객체는 자동으로 삭제하지 않습니다. 참조 확인을 거친 정리는 별도 작업입니다.
+- 업로드 중에는 촬영·업로드 중복 실행을 막고 코멘트 편집은 유지합니다.
+  화면 회전 시 ViewModel의 작업을 재사용합니다. 화면을 완전히 닫거나 계정이 바뀌면
+  진행 중 파일 전송을 취소하고 늦게 도착한 응답을 화면에 적용하지 않습니다.
+  이미 서버에 보낸 트랜잭션은 취소되지 않을 수 있으며 대상은 시작 당시 사용자 문서입니다.
+- 재시도 기록은 계정·문항별 앱 전용 SharedPreferences에 보관하고 백업·기기 전송에서 제외합니다.
+  원본 사진이 같은 기기에 남아 있을 때 재시도할 수 있습니다.
+
+`QuestionPhotoUploadTest`는 압축 결과, 진행률, 중복 실행, 실패 후 같은 경로 재시도,
+주소만 재시도, 재촬영, 계정 전환, 화면 종료를 검증합니다.
+`PhotoUploadFirebaseIntegrationTest`는 `liveFirebase=true`로 선택 실행하며, 기존 로그인 세션이
+없는 테스트 기기에서 임시 Auth 계정과 생성 이미지로 업로드/서버 주소 저장을 확인합니다.
+자체 생성한 Storage 객체·오답 문서·계정은 테스트 종료 시 정리합니다.
+
 ## 접근 권한과 후속 검증
 
-경로 구분과 클라이언트 검사는 접근 권한을 보장하지 않습니다. 실제 업로드 연결 전에
+경로 구분과 클라이언트 검사는 접근 권한을 보장하지 않습니다. 실제 서비스 사용 시
 Storage 보안 규칙에서 해당 경로의 `uid`와 `request.auth.uid`를 비교해야 합니다.
 하위 경로에 적용되는 기존의 광범위한 허용 규칙도 함께 확인해야 합니다.
 다운로드 URL에는 접근 토큰이 포함될 수 있으므로 공개 게시글이나 로그에 남기지 않습니다.
-기존 Firebase 프로젝트의 규칙이나 데이터는 이번 단계에서 변경하지 않습니다.
+기존 Firebase 프로젝트의 보안 규칙은 이번 단계에서 변경하지 않습니다.
 
 후속 통합 확인: 새 문항의 첫 사진 저장, 재촬영, 업로드 실패, 주소 저장 실패,
 URL만 있는 기존 기록, 재실행 후 조회, 계정 전환, 다른 사용자 파일 접근 거부.
@@ -107,5 +142,6 @@ URL만 있는 기존 기록, 재실행 후 조회, 계정 전환, 다른 사용�
 참고: [Storage 참조](https://firebase.google.com/docs/storage/android/create-reference),
 [Firestore 부분 저장](https://firebase.google.com/docs/firestore/manage-data/add-data),
 [사용자별 Storage 접근 조건](https://firebase.google.com/docs/storage/security/rules-conditions),
+[Android 파일 업로드](https://firebase.google.com/docs/storage/android/upload-files),
 [TakePicture 계약](https://developer.android.com/reference/androidx/activity/result/contract/ActivityResultContracts.TakePicture),
 [외부 카메라 앱과 권한](https://developer.android.com/privacy-and-security/minimize-permission-requests).

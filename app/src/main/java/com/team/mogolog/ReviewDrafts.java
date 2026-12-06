@@ -154,7 +154,7 @@ final class ReviewDrafts {
         }
     }
 
-    private File photoFile(String noteId) {
+    File photoFile(String noteId) {
         return new File(photoDirectory, key(noteId) + ".jpg");
     }
 }
