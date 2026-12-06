@@ -21,7 +21,8 @@ public class Note {
     private String examId;       // 시험 (Exam의 id)
     private String subject;      // 과목
     private int questionNumber;  // 문항 번호
-    private String photoUrl;     // 문제 사진 주소, 사진 없으면 null
+    private String photoUrl;     // 업로드 성공 후 받은 다운로드 URL, 사진 없으면 null
+    private String photoStoragePath; // Storage 버킷 내 상대 경로. 기존 URL만 있는 기록은 null
     private String comment;      // 풀이·코멘트
     private boolean done;        // 정리 완료 여부
 
@@ -46,6 +47,9 @@ public class Note {
 
     public String getPhotoUrl() { return photoUrl; }
     public void setPhotoUrl(String photoUrl) { this.photoUrl = photoUrl; }
+
+    public String getPhotoStoragePath() { return photoStoragePath; }
+    public void setPhotoStoragePath(String photoStoragePath) { this.photoStoragePath = photoStoragePath; }
 
     public String getComment() { return comment; }
     public void setComment(String comment) { this.comment = comment; }
