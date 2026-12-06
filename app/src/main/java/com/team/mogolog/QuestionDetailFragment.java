@@ -2,6 +2,7 @@ package com.team.mogolog;
 
 import android.content.ActivityNotFoundException;
 import android.graphics.Bitmap;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -36,12 +37,12 @@ public class QuestionDetailFragment extends DialogFragment {
 
     private HomeDataModel model;
     private QuestionNoteModel editor;
-    private ReviewDrafts drafts;
+    private QuestionPhotoModel photos;
     private String owner;
     private String noteId;
 
-    private final ActivityResultLauncher<Void> camera = registerForActivityResult(
-            new ActivityResultContracts.TakePicturePreview(), this::onPhotoCaptured);
+    private final ActivityResultLauncher<Uri> camera = registerForActivityResult(
+            new ActivityResultContracts.TakePicture(), success -> photos.finishCapture(success));
 
     public QuestionDetailFragment() {
         super(R.layout.activity_question_detail);
@@ -88,7 +89,8 @@ public class QuestionDetailFragment extends DialogFragment {
         noteId = Note.makeId(owner, args.getString(FirestorePaths.EXTRA_EXAM_ID),
                 args.getString(FirestorePaths.EXTRA_SUBJECT),
                 args.getInt(FirestorePaths.EXTRA_QUESTION_NUMBER));
-        drafts = new ReviewDrafts(requireContext(), owner);
+        photos = new ViewModelProvider(this).get(QuestionPhotoModel.class);
+        photos.initialize(owner, noteId, model);
         editor = new ViewModelProvider(this).get(QuestionNoteModel.class);
         editor.initialize(owner, args.getString(FirestorePaths.EXTRA_EXAM_ID),
                 args.getString(FirestorePaths.EXTRA_SUBJECT),
@@ -176,9 +178,16 @@ public class QuestionDetailFragment extends DialogFragment {
             save.setEnabled(editor.editable() || message == R.string.question_note_load_failed);
             community.setEnabled(!editor.isSaving());
         });
-        if (canEdit()) {
-            showPhoto(view, drafts.photo(noteId));
-        }
+        photos.state().observe(getViewLifecycleOwner(), state -> {
+            if (!canEdit()) return;
+            showPhoto(view, state.photo);
+            view.findViewById(R.id.question_capture_photo).setEnabled(!state.busy && !state.capturing);
+            TextView photoStatus = view.findViewById(R.id.question_photo_status);
+            int message = state.message != 0 ? state.message
+                    : state.busy ? R.string.question_photo_processing : 0;
+            photoStatus.setVisibility(message == 0 ? View.GONE : View.VISIBLE);
+            if (message != 0) photoStatus.setText(message);
+        });
     }
 
     private boolean canEdit() {
@@ -190,24 +199,14 @@ public class QuestionDetailFragment extends DialogFragment {
         if (!canEdit()) {
             return;
         }
+        Uri output = photos.beginCapture();
+        if (output == null) return;
         try {
-            camera.launch(null);
+            camera.launch(output);
         } catch (ActivityNotFoundException failure) {
-            Toast.makeText(requireContext(), R.string.question_camera_unavailable, Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void onPhotoCaptured(Bitmap photo) {
-        if (photo == null || !canEdit()) {
-            return;
-        }
-        if (!drafts.savePhoto(noteId, photo)) {
-            Toast.makeText(requireContext(), R.string.question_photo_save_error, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        View view = getView();
-        if (view != null) {
-            showPhoto(view, photo);
+            photos.launchFailed(R.string.question_camera_unavailable);
+        } catch (SecurityException failure) {
+            photos.launchFailed(R.string.question_camera_denied);
         }
     }
 

@@ -1,8 +1,8 @@
 # 문항 사진 데이터와 저장 경로
 
 안재한 담당 B7-1(오답 정리 데이터 구조), B10-1(사용자별 사진 경로)의 기준입니다.
-현재 단계는 데이터 모델, 경로 생성, 부분 저장 값과 검증을 준비합니다.
-촬영 화질 개선, 실제 Storage 업로드/다운로드, 보안 규칙 배포는 후속 단계입니다.
+데이터 모델, 경로 생성, 부분 저장 값과 검증을 준비했고 원본 사진 촬영도 연결했습니다.
+실제 Storage 업로드/다운로드, 보안 규칙 배포는 후속 단계입니다.
 
 ## Firestore 오답 문서
 
@@ -46,6 +46,30 @@ users/{uid}/notes/{examId}/{subject}/{questionNumber}/{새 UUID}.jpg
 기존 `ReviewDrafts` 사진은 앱 전용 디렉터리의 계정·문항별 임시 JPEG입니다.
 기존 파일명과 보존 방식은 유지하며, 이 로컬 경로를 Firestore에 저장하지 않습니다.
 
+## 촬영과 기기 내 사진 보존
+
+`QuestionDetailFragment`는 `TakePicture` 계약에 전용 `FileProvider` URI를 전달해
+원본 크기의 JPEG를 받습니다. 작은 비트맵만 반환하는 `TakePicturePreview`는 사용하지 않습니다.
+외부 카메라 앱을 호출하므로 앱에 카메라/공유 저장소 권한을 추가하지 않습니다.
+
+- 촬영 파일: `cache/question_captures/{계정·문항 키}_{새 UUID}.jpg`.
+  `FileProvider`는 이 폴더만 공유하며 기존 사진이 있는 앱 전용 저장소는 공유하지 않습니다.
+- 촬영 성공 후 읽을 수 있는 JPEG인지 확인하고, 원본 바이트를 `AtomicFile`로
+  기존 `noBackupFilesDir/question_review_photos/{계정·문항 키}.jpg`에 교체 저장합니다.
+  원본 해상도와 EXIF는 유지합니다. 미리보기 비트맵만 긴 변 2048px 이하로 읽고
+  EXIF의 회전·반전 정보를 반영합니다. 업로드용 축소·압축은 다음 단계입니다.
+- 취소, 빈 파일, 읽을 수 없는 사진, 카메라 앱 부재/실행 거부는 기존 사진을 유지합니다.
+  촬영 처리와 미리보기 읽기는 작업 스레드에서 수행합니다.
+- 촬영 파일 이름과 성공 결과를 `SavedStateHandle`에 보관합니다. 화면 회전 시 진행 중
+  작업은 `QuestionPhotoModel`에 유지되고, 상태 복원 시 같은 촬영 파일을 이어서 처리합니다.
+- 촬영 중 중복 실행을 막고, 결과 처리 시 현재 계정을 다시 확인합니다.
+  취소·실패·처리 완료 시 촬영 URI 권한을 회수하고 해당 임시 파일을 삭제합니다.
+  카메라가 열린 동안 앱이 종료되고 복원되지 않으면 임시 파일은 앱 캐시에 남을 수 있습니다.
+
+관련 검증은 `QuestionPhotoCaptureTest`, `QuestionCameraContractTest`, `ReviewDraftsTest`에 있습니다.
+카메라 결과를 제어하는 에뮬레이터 테스트로 파일·수명 주기를 검증하며,
+제조사별 실제 카메라 앱의 촬영 화질과 상호 운용성은 별도 실기기 확인 대상입니다.
+
 ## 서로 덮어쓰지 않는 저장
 
 `NoteUpdates`가 반환하는 값은 반드시 `set(fields, SetOptions.merge())`로 저장합니다.
@@ -82,4 +106,6 @@ URL만 있는 기존 기록, 재실행 후 조회, 계정 전환, 다른 사용�
 
 참고: [Storage 참조](https://firebase.google.com/docs/storage/android/create-reference),
 [Firestore 부분 저장](https://firebase.google.com/docs/firestore/manage-data/add-data),
-[사용자별 Storage 접근 조건](https://firebase.google.com/docs/storage/security/rules-conditions).
+[사용자별 Storage 접근 조건](https://firebase.google.com/docs/storage/security/rules-conditions),
+[TakePicture 계약](https://developer.android.com/reference/androidx/activity/result/contract/ActivityResultContracts.TakePicture),
+[외부 카메라 앱과 권한](https://developer.android.com/privacy-and-security/minimize-permission-requests).
