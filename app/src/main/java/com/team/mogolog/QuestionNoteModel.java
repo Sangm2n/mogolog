@@ -13,8 +13,8 @@ import com.google.firebase.firestore.SetOptions;
 import com.google.firebase.firestore.Source;
 import com.team.mogolog.model.FirestorePaths;
 import com.team.mogolog.model.Note;
+import com.team.mogolog.model.NoteUpdates;
 
-import java.util.HashMap;
 import java.util.Map;
 
 /** Owns the request across view recreation; never keeps a Fragment or View reference. */
@@ -29,6 +29,7 @@ public final class QuestionNoteModel extends AndroidViewModel {
     private boolean loaded;
     private boolean saving;
     private boolean cleared;
+    private boolean photoUpdated;
     private String comment;
     private boolean done;
 
@@ -91,7 +92,10 @@ public final class QuestionNoteModel extends AndroidViewModel {
     private void finishLoad(Note remote) {
         loading = false;
         loaded = true;
-        note.setPhotoUrl(remote == null ? null : remote.getPhotoUrl());
+        if (!photoUpdated) {
+            note.setPhotoUrl(remote == null ? null : remote.getPhotoUrl());
+            note.setPhotoStoragePath(remote == null ? null : remote.getPhotoStoragePath());
+        }
         comment = drafts.comment(id, remote == null ? "" : remote.getComment());
         if (comment == null) comment = "";
         Boolean localDone = drafts.done(id);
@@ -105,6 +109,13 @@ public final class QuestionNoteModel extends AndroidViewModel {
         comment = value;
         drafts.saveComment(id, value);
         status.setValue(demo ? R.string.question_note_demo : R.string.question_note_unsaved);
+    }
+
+    void photoSaved(String path, String url) {
+        if (!currentOwner()) return;
+        photoUpdated = true;
+        note.setPhotoUrl(url);
+        note.setPhotoStoragePath(path);
     }
 
     void editDone(boolean value) {
@@ -123,13 +134,7 @@ public final class QuestionNoteModel extends AndroidViewModel {
         }
         saving = true;
         status.setValue(R.string.question_note_saving);
-        Map<String, Object> fields = new HashMap<>();
-        fields.put("uid", note.getUid());
-        fields.put("examId", note.getExamId());
-        fields.put("subject", note.getSubject());
-        fields.put("questionNumber", note.getQuestionNumber());
-        fields.put("comment", comment);
-        fields.put("done", done);
+        Map<String, Object> fields = NoteUpdates.content(note, comment, done);
         // Merge only edited fields: preserve the photo URL and any other existing metadata.
         FirebaseFirestore.getInstance().collection(FirestorePaths.NOTES).document(id)
                 .set(fields, SetOptions.merge()).addOnCompleteListener(task -> {

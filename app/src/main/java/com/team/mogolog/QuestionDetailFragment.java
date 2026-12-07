@@ -2,6 +2,7 @@ package com.team.mogolog;
 
 import android.content.ActivityNotFoundException;
 import android.graphics.Bitmap;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -36,12 +37,14 @@ public class QuestionDetailFragment extends DialogFragment {
 
     private HomeDataModel model;
     private QuestionNoteModel editor;
-    private ReviewDrafts drafts;
+    private QuestionPhotoModel photos;
+    private QuestionPhotoUploadModel uploads;
+    private Bitmap observedPhoto;
     private String owner;
     private String noteId;
 
-    private final ActivityResultLauncher<Void> camera = registerForActivityResult(
-            new ActivityResultContracts.TakePicturePreview(), this::onPhotoCaptured);
+    private final ActivityResultLauncher<Uri> camera = registerForActivityResult(
+            new ActivityResultContracts.TakePicture(), success -> photos.finishCapture(success));
 
     public QuestionDetailFragment() {
         super(R.layout.activity_question_detail);
@@ -88,9 +91,14 @@ public class QuestionDetailFragment extends DialogFragment {
         noteId = Note.makeId(owner, args.getString(FirestorePaths.EXTRA_EXAM_ID),
                 args.getString(FirestorePaths.EXTRA_SUBJECT),
                 args.getInt(FirestorePaths.EXTRA_QUESTION_NUMBER));
-        drafts = new ReviewDrafts(requireContext(), owner);
+        photos = new ViewModelProvider(this).get(QuestionPhotoModel.class);
+        photos.initialize(owner, noteId, model);
         editor = new ViewModelProvider(this).get(QuestionNoteModel.class);
         editor.initialize(owner, args.getString(FirestorePaths.EXTRA_EXAM_ID),
+                args.getString(FirestorePaths.EXTRA_SUBJECT),
+                args.getInt(FirestorePaths.EXTRA_QUESTION_NUMBER), model);
+        uploads = new ViewModelProvider(this).get(QuestionPhotoUploadModel.class);
+        uploads.initialize(owner, args.getString(FirestorePaths.EXTRA_EXAM_ID),
                 args.getString(FirestorePaths.EXTRA_SUBJECT),
                 args.getInt(FirestorePaths.EXTRA_QUESTION_NUMBER), model);
     }
@@ -111,6 +119,10 @@ public class QuestionDetailFragment extends DialogFragment {
         view.findViewById(R.id.question_error_rate).setVisibility(View.GONE);
         view.findViewById(R.id.question_back).setOnClickListener(button -> dismiss());
         view.findViewById(R.id.question_capture_photo).setOnClickListener(button -> launchCamera());
+        view.findViewById(R.id.question_photo_upload).setOnClickListener(button -> {
+            QuestionPhotoModel.State photo = photos.state().getValue();
+            if (canEdit() && photo != null && !photo.busy && !photo.capturing) uploads.upload();
+        });
         View community = view.findViewById(R.id.question_community_action);
         community.setOnClickListener(button -> {
             if (!canEdit() || (model != null && model.isDemo())) {
@@ -176,9 +188,44 @@ public class QuestionDetailFragment extends DialogFragment {
             save.setEnabled(editor.editable() || message == R.string.question_note_load_failed);
             community.setEnabled(!editor.isSaving());
         });
-        if (canEdit()) {
-            showPhoto(view, drafts.photo(noteId));
-        }
+        photos.state().observe(getViewLifecycleOwner(), state -> {
+            if (!canEdit()) return;
+            showPhoto(view, state.photo);
+            if (state.photo != null && observedPhoto != state.photo) {
+                observedPhoto = state.photo;
+                uploads.refresh();
+            }
+            renderPhotoActions(view);
+            TextView photoStatus = view.findViewById(R.id.question_photo_status);
+            int message = state.message != 0 ? state.message
+                    : state.busy ? R.string.question_photo_processing : 0;
+            photoStatus.setVisibility(message == 0 ? View.GONE : View.VISIBLE);
+            if (message != 0) photoStatus.setText(message);
+        });
+        uploads.state().observe(getViewLifecycleOwner(), state -> {
+            if (!canEdit()) return;
+            if (state.phase == QuestionPhotoUploadModel.Phase.SAVED) {
+                editor.photoSaved(state.storagePath, state.url);
+            }
+            renderPhotoActions(view);
+        });
+    }
+
+    private void renderPhotoActions(View view) {
+        QuestionPhotoModel.State photo = photos.state().getValue();
+        QuestionPhotoUploadModel.State upload = uploads.state().getValue();
+        boolean available = photo != null && !photo.busy && !photo.capturing && canEdit();
+        view.findViewById(R.id.question_capture_photo).setEnabled(available && upload != null && !upload.busy);
+        TextView action = view.findViewById(R.id.question_photo_upload);
+        action.setVisibility(photo != null && photo.photo != null ? View.VISIBLE : View.GONE);
+        action.setEnabled(available && upload != null && upload.canUpload);
+        action.setText(upload != null && upload.phase == QuestionPhotoUploadModel.Phase.ERROR
+                ? R.string.question_photo_upload_retry : R.string.question_photo_upload);
+        TextView status = view.findViewById(R.id.question_photo_upload_status);
+        int message = upload == null ? 0 : upload.message;
+        status.setVisibility(message != 0 && photo != null && photo.photo != null ? View.VISIBLE : View.GONE);
+        if (message != 0) status.setText(message == R.string.question_photo_upload_progress
+                ? getString(message, upload.progress) : getString(message));
     }
 
     private boolean canEdit() {
@@ -187,27 +234,18 @@ public class QuestionDetailFragment extends DialogFragment {
     }
 
     private void launchCamera() {
-        if (!canEdit()) {
+        QuestionPhotoUploadModel.State upload = uploads.state().getValue();
+        if (!canEdit() || upload == null || upload.busy) {
             return;
         }
+        Uri output = photos.beginCapture();
+        if (output == null) return;
         try {
-            camera.launch(null);
+            camera.launch(output);
         } catch (ActivityNotFoundException failure) {
-            Toast.makeText(requireContext(), R.string.question_camera_unavailable, Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void onPhotoCaptured(Bitmap photo) {
-        if (photo == null || !canEdit()) {
-            return;
-        }
-        if (!drafts.savePhoto(noteId, photo)) {
-            Toast.makeText(requireContext(), R.string.question_photo_save_error, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        View view = getView();
-        if (view != null) {
-            showPhoto(view, photo);
+            photos.launchFailed(R.string.question_camera_unavailable);
+        } catch (SecurityException failure) {
+            photos.launchFailed(R.string.question_camera_denied);
         }
     }
 
