@@ -1,6 +1,7 @@
 package com.team.mogolog;
 
 import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
@@ -138,6 +139,16 @@ public class QuestionDetailFragment extends DialogFragment {
                         .findFragmentByTag(HomeReviewDialog.TAG);
                 dismiss();
                 if (review instanceof HomeReviewDialog) ((HomeReviewDialog) review).dismiss();
+            } else if (requireActivity() instanceof ExamDetailActivity) {
+                // 시험 상세에서 열었으면 MainActivity로 문항 정보를 보내 커뮤니티 탭 열기
+                Intent intent = new Intent(requireContext(), MainActivity.class);
+                intent.putExtra(FirestorePaths.EXTRA_EXAM_ID, args.getString(FirestorePaths.EXTRA_EXAM_ID));
+                intent.putExtra(FirestorePaths.EXTRA_SUBJECT, args.getString(FirestorePaths.EXTRA_SUBJECT));
+                intent.putExtra(FirestorePaths.EXTRA_QUESTION_NUMBER, questionNumber);
+                intent.putExtra(ELECTIVE, electiveName);
+                intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                dismiss();
+                startActivity(intent);
             } else {
                 Toast.makeText(requireContext(), R.string.question_community_unavailable, Toast.LENGTH_SHORT).show();
             }

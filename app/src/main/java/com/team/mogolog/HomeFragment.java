@@ -192,13 +192,30 @@ public class HomeFragment extends Fragment {
         List<ScoreTrendView.Point> trend = new ArrayList<>();
         for (Score score : data.datedScores(subject)) {
             Exam exam = data.exam(score.getExamId());
-            String label = "사설".equals(exam.getType()) && exam.getProvider() != null
-                    ? exam.getProvider()
-                    : getString(R.string.home_trend_month, Integer.parseInt(exam.getDate().substring(5, 7)));
-            trend.add(new ScoreTrendView.Point(label, score.getRawScore()));
+            trend.add(new ScoreTrendView.Point(shortLabel(exam), score.getRawScore()));
         }
         ScoreTrendView chart = view.findViewById(R.id.home_score_trend_chart);
         chart.setPoints(trend);
+    }
+
+    // 그래프 아래 시험 줄임말 (예: 6모, 9모, 수능, 10월 학평, 시대 1회, 대성 10월)
+    static String shortLabel(Exam exam) {
+        int month = Integer.parseInt(exam.getDate().substring(5, 7));
+        if ("평가원".equals(exam.getType())) {
+            if (month == 11) return "수능";
+            return month + "모";
+        }
+        if ("교육청".equals(exam.getType())) {
+            return month + "월 학평";
+        }
+        // 사설: 출제처 앞 두 글자 + 회차(이름에 "N회"가 있으면) 또는 시행 월
+        String provider = exam.getProvider();
+        if (provider == null || provider.isEmpty()) return exam.getName();
+        String head = provider;
+        if (provider.length() > 2) head = provider.substring(0, 2);
+        java.util.regex.Matcher round = java.util.regex.Pattern.compile("(\\d+)회").matcher(exam.getName());
+        if (round.find()) return head + " " + round.group(1) + "회";
+        return head + " " + month + "월";
     }
 
     private void showDataStatus(View view, HomeDataModel model, HomeData data) {

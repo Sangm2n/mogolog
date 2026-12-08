@@ -112,6 +112,13 @@ final class HomeData {
         return exam == null ? Long.MIN_VALUE : dayNumber(exam.getDate());
     }
 
+    // 응시일 기준 날짜 (응시일이 없는 예전 성적은 시험 시행일)
+    private long scoreDay(Score score) {
+        long taken = dayNumber(score.getTakenDate());
+        if (taken != Long.MIN_VALUE) return taken;
+        return examDay(exam(score.getExamId()));
+    }
+
     private boolean isOwnScore(Score score) {
         return owner != null && owner.equals(score.getUid()) && score.getExamId() != null
                 && score.getSubject() != null;
@@ -121,11 +128,11 @@ final class HomeData {
         List<Score> result = new ArrayList<>();
         for (Score score : scores) {
             if (isOwnScore(score) && (subject == null || subject.equals(score.getSubject()))
-                    && examDay(exam(score.getExamId())) != Long.MIN_VALUE) {
+                    && exam(score.getExamId()) != null && scoreDay(score) != Long.MIN_VALUE) {
                 result.add(score);
             }
         }
-        result.sort(Comparator.comparingLong((Score score) -> examDay(exam(score.getExamId())))
+        result.sort(Comparator.comparingLong((Score score) -> scoreDay(score))
                 .thenComparing(Score::getExamId).thenComparing(Score::getSubject));
         return result;
     }
@@ -151,7 +158,7 @@ final class HomeData {
             }
         }
         List<ReviewItem> sorted = new ArrayList<>(items.values());
-        sorted.sort(Comparator.comparingLong((ReviewItem item) -> examDay(exam(item.score.getExamId())))
+        sorted.sort(Comparator.comparingLong((ReviewItem item) -> scoreDay(item.score))
                 .reversed().thenComparing(item -> item.score.getExamId())
                 .thenComparing(item -> item.score.getSubject()).thenComparingInt(item -> item.number));
         return sorted;
