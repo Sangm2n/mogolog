@@ -29,10 +29,13 @@ import com.team.mogolog.model.Score;
 import com.team.mogolog.model.Subjects;
 import com.team.mogolog.model.User;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public class ExamInputActivity extends AppCompatActivity {
@@ -515,6 +518,7 @@ public class ExamInputActivity extends AppCompatActivity {
         batch.set(db.collection(FirestorePaths.SELECTIONS).document(uid + "_" + examId), selection);
 
         // 원점수를 입력한 과목만 scores에 저장 (같은 시험·과목이면 덮어씀)
+        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.KOREA).format(new Date());
         for (String name : rawDraft.keySet()) {
             String rawText = rawDraft.get(name);
             if (rawText.isEmpty()) continue;
@@ -538,6 +542,14 @@ public class ExamInputActivity extends AppCompatActivity {
             score.setGrade(grade);
             score.setWrongNumbers(wrong);
             score.setStatsIncluded(statsAgreed);
+
+            // 응시일: 처음 저장한 날을 계속 유지 (예전 성적이면 오늘로)
+            String takenDate = today;
+            if (saved.get(name) != null && saved.get(name).getTakenDate() != null) {
+                takenDate = saved.get(name).getTakenDate();
+            }
+            score.setTakenDate(takenDate);
+
             batch.set(db.collection(FirestorePaths.SCORES).document(Score.makeId(uid, examId, name)), score);
         }
 

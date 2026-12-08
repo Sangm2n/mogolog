@@ -28,6 +28,7 @@ public class Score {
     private Integer grade;               // 등급, 입력 안 하면 null
     private List<Integer> wrongNumbers;  // 틀린 번호 (예: [12, 21, 29])
     private boolean statsIncluded;       // 통계에 포함할지 (저장할 때 User의 statsAgreed 값을 넣기)
+    private String takenDate;            // 응시일 "yyyy-MM-dd" (처음 저장한 날, 수정해도 그대로). 예전 성적은 null
 
     // Firestore가 데이터를 읽어올 때 필요 (지우지 말 것)
     public Score() {}
@@ -59,6 +60,9 @@ public class Score {
 
     public boolean isStatsIncluded() { return statsIncluded; }
     public void setStatsIncluded(boolean statsIncluded) { this.statsIncluded = statsIncluded; }
+
+    public String getTakenDate() { return takenDate; }
+    public void setTakenDate(String takenDate) { this.takenDate = takenDate; }
 
     // 문서 이름 만들기. 예: makeId("abc123", "2026-06-kice", "수학") → "abc123_2026-06-kice_수학"
     public static String makeId(String uid, String examId, String subject) {
