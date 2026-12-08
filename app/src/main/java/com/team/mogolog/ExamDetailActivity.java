@@ -48,6 +48,8 @@ public class ExamDetailActivity extends AppCompatActivity {
     private boolean showAll = false;                     // 전체 문항 보기 중인지
     private List<Integer> numbers = new ArrayList<>();   // 목록에 보여줄 문항 번호
     private Map<String, Boolean> doneMap = new HashMap<>(); // "과목_번호" → 정리 완료 여부
+    private Map<Integer, Integer> wrongCount = new HashMap<>(); // 문항 번호 → 틀린 사람 수
+    private int people = 0;                                       // 통계에 들어간 사람 수
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -210,11 +212,76 @@ public class ExamDetailActivity extends AppCompatActivity {
             binding.examDetailGrade.setText("");
         }
 
-        // 통계는 아직 없으니 안내 문구만
-        binding.examDetailStats.setVisibility(View.GONE);
-        binding.examDetailStatsHidden.setVisibility(View.VISIBLE);
+        // 통계는 불러오기 전까지 숨기기
+        people = 0;
+        wrongCount.clear();
+        showStats(0, 0);
+        loadStats();
 
         showQuestions();
+    }
+
+    // 같은 시험·과목·선택과목 점수를 모아 통계 계산
+    void loadStats() {
+        final Score my = scores.get(subject);
+        final String statSubject = subject;
+        FirebaseFirestore.getInstance()
+                .collection(FirestorePaths.SCORES)
+                .whereEqualTo("examId", examId)
+                .whereEqualTo("subject", subject)
+                .get()
+                .addOnSuccessListener(new OnSuccessListener<QuerySnapshot>() {
+                    @Override
+                    public void onSuccess(QuerySnapshot result) {
+                        if (!statSubject.equals(subject)) return; // 그사이 다른 과목을 눌렀으면 무시
+
+                        int count = 0;
+                        int sum = 0;
+                        int higher = 0;
+                        wrongCount.clear();
+                        for (DocumentSnapshot doc : result.getDocuments()) {
+                            Score s = doc.toObject(Score.class);
+                            if (!s.isStatsIncluded()) continue;
+                            if (!sameElective(s.getElective(), my.getElective())) continue;
+
+                            count++;
+                            sum += s.getRawScore();
+                            if (s.getRawScore() > my.getRawScore()) higher++;
+                            if (s.getWrongNumbers() != null) {
+                                for (int n : s.getWrongNumbers()) {
+                                    Integer c = wrongCount.get(n);
+                                    if (c == null) c = 0;
+                                    wrongCount.put(n, c + 1);
+                                }
+                            }
+                        }
+                        people = count;
+                        showStats(sum, higher);
+                    }
+                });
+    }
+
+    // 선택과목이 같은지 (영어·탐구처럼 둘 다 없으면 같음)
+    boolean sameElective(String a, String b) {
+        if (a == null) return b == null;
+        return a.equals(b);
+    }
+
+    // 10명 이상이면 평균·상위·응시자 표시, 아니면 안내 문구
+    void showStats(int sum, int higher) {
+        if (people >= 10) {
+            binding.examDetailAverage.setText(String.format("%.1f점", (double) sum / people));
+            binding.examDetailTopPercent.setText((higher + 1) * 100 / people + "%");
+            binding.examDetailPeople.setText(people + "명");
+            binding.examDetailStats.setVisibility(View.VISIBLE);
+            binding.examDetailStatsHidden.setVisibility(View.GONE);
+        } else {
+            binding.examDetailStats.setVisibility(View.GONE);
+            binding.examDetailStatsHidden.setVisibility(View.VISIBLE);
+        }
+        if (binding.examDetailQuestionRecycler.getAdapter() != null) {
+            binding.examDetailQuestionRecycler.getAdapter().notifyDataSetChanged(); // 오답률 다시 그리기
+        }
     }
 
     // 고른 과목의 문항 목록 보여주기
@@ -292,7 +359,13 @@ public class ExamDetailActivity extends AppCompatActivity {
         private void bind(int number) {
             itemBinding.questionNumber.setText(String.valueOf(number));
             itemBinding.questionTitle.setText(number + "번 문항");
-            itemBinding.questionRate.setText("오답률 -");
+            if (people >= 10) {
+                Integer c = wrongCount.get(number);
+                if (c == null) c = 0;
+                itemBinding.questionRate.setText("오답률 " + (c * 100 / people) + "%");
+            } else {
+                itemBinding.questionRate.setText("오답률 -");
+            }
             Boolean done = doneMap.get(subject + "_" + number);
             if (done != null && done) {
                 itemBinding.questionStatus.setText("정리 완료");
