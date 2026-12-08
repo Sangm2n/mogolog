@@ -1,5 +1,6 @@
 package com.team.mogolog;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
@@ -15,6 +16,7 @@ import androidx.fragment.app.FragmentTransaction;
 import androidx.lifecycle.Lifecycle;
 
 import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.team.mogolog.model.FirestorePaths;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -114,6 +116,28 @@ public class MainActivity extends AppCompatActivity {
         // Tabs have no back stack. Commit immediately to avoid duplicate fragments on rapid taps.
         transaction.commitNow();
         return true;
+    }
+
+    // 시험 상세 → 문항 상세 → "이 문항 질문 보기"로 돌아온 Intent 받기
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+    }
+
+    // 화면이 다시 보일 때 문항 정보가 담겨 있으면 커뮤니티 탭 열기 (한 번만)
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Intent intent = getIntent();
+        int number = intent.getIntExtra(FirestorePaths.EXTRA_QUESTION_NUMBER, 0);
+        if (number > 0) {
+            String examId = intent.getStringExtra(FirestorePaths.EXTRA_EXAM_ID);
+            String subject = intent.getStringExtra(FirestorePaths.EXTRA_SUBJECT);
+            String elective = intent.getStringExtra("elective");
+            intent.removeExtra(FirestorePaths.EXTRA_QUESTION_NUMBER);
+            openQuestionCommunity(examId, subject, elective, number);
+        }
     }
 
     boolean openQuestionCommunity(String examId, String subject, String elective, int number) {
