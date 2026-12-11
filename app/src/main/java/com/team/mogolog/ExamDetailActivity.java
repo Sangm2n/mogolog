@@ -50,6 +50,7 @@ public class ExamDetailActivity extends AppCompatActivity {
     private Map<String, Boolean> doneMap = new HashMap<>(); // "과목_번호" → 정리 완료 여부
     private Map<Integer, Integer> wrongCount = new HashMap<>(); // 문항 번호 → 틀린 사람 수
     private int people = 0;                                       // 통계에 들어간 사람 수
+    private int rankTotal = 0;                                    // 상위 % 계산할 때 전체 인원 (통계 미동의면 나까지 +1)
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -256,6 +257,9 @@ public class ExamDetailActivity extends AppCompatActivity {
                             }
                         }
                         people = count;
+                        // 통계에 동의 안 한 내 점수는 count에 없으니, 등수를 매길 땐 나를 한 명 더해서 계산
+                        rankTotal = count;
+                        if (!my.isStatsIncluded()) rankTotal = count + 1;
                         showStats(sum, higher);
                     }
                 });
@@ -271,7 +275,7 @@ public class ExamDetailActivity extends AppCompatActivity {
     void showStats(int sum, int higher) {
         if (people >= 10) {
             binding.examDetailAverage.setText(String.format("%.1f점", (double) sum / people));
-            binding.examDetailTopPercent.setText((higher + 1) * 100 / people + "%");
+            binding.examDetailTopPercent.setText((higher + 1) * 100 / rankTotal + "%");
             binding.examDetailPeople.setText(people + "명");
             binding.examDetailStats.setVisibility(View.VISIBLE);
             binding.examDetailStatsHidden.setVisibility(View.GONE);
