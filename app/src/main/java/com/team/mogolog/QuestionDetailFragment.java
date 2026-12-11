@@ -1,10 +1,14 @@
 package com.team.mogolog;
 
+import android.Manifest;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
@@ -20,6 +24,8 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.widget.SwitchCompat;
+import androidx.appcompat.app.AlertDialog;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -35,17 +41,34 @@ public class QuestionDetailFragment extends DialogFragment {
     static final String TAG = "question_detail";
     private static final String OWNER = "owner";
     private static final String ELECTIVE = "elective";
+    private static final String CAMERA_REQUEST_PENDING = "cameraRequestPending";
+    private static final String CAPTURE_AFTER_PERMISSION = "captureAfterPermission";
+    static final String CAMERA_PERMISSION_PREFS = "question_camera_permission";
 
     private HomeDataModel model;
     private QuestionNoteModel editor;
     private QuestionPhotoModel photos;
     private QuestionPhotoUploadModel uploads;
+    private QuestionRemotePhotoModel remotePhotos;
     private Bitmap observedPhoto;
     private String owner;
     private String noteId;
+    private boolean cameraRequestPending;
+    private boolean captureAfterPermission;
+    private AlertDialog permissionExplanation;
 
     private final ActivityResultLauncher<Uri> camera = registerForActivityResult(
             new ActivityResultContracts.TakePicture(), success -> photos.finishCapture(success));
+
+    private final ActivityResultLauncher<String> cameraPermission = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(), granted -> {
+                cameraRequestPending = false;
+                boolean capture = captureAfterPermission;
+                captureAfterPermission = false;
+                View view = getView();
+                if (view != null) renderCameraPermission(view);
+                if (granted && capture && isAdded() && canEdit()) launchCamera();
+            });
 
     public QuestionDetailFragment() {
         super(R.layout.activity_question_detail);
@@ -80,6 +103,10 @@ public class QuestionDetailFragment extends DialogFragment {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            cameraRequestPending = savedInstanceState.getBoolean(CAMERA_REQUEST_PENDING);
+            captureAfterPermission = savedInstanceState.getBoolean(CAPTURE_AFTER_PERMISSION);
+        }
         setStyle(STYLE_NO_FRAME, R.style.Theme_Mogolog);
         // 홈에서 열면 홈 데이터를 쓰고, 시험 상세에서 열면 홈 데이터 없이(null) 동작
         if (getParentFragment() != null) {
@@ -102,6 +129,10 @@ public class QuestionDetailFragment extends DialogFragment {
         uploads.initialize(owner, args.getString(FirestorePaths.EXTRA_EXAM_ID),
                 args.getString(FirestorePaths.EXTRA_SUBJECT),
                 args.getInt(FirestorePaths.EXTRA_QUESTION_NUMBER), model);
+        remotePhotos = new ViewModelProvider(this).get(QuestionRemotePhotoModel.class);
+        remotePhotos.initialize(owner, args.getString(FirestorePaths.EXTRA_EXAM_ID),
+                args.getString(FirestorePaths.EXTRA_SUBJECT),
+                args.getInt(FirestorePaths.EXTRA_QUESTION_NUMBER), model);
     }
 
     @Override
@@ -120,6 +151,16 @@ public class QuestionDetailFragment extends DialogFragment {
         view.findViewById(R.id.question_error_rate).setVisibility(View.GONE);
         view.findViewById(R.id.question_back).setOnClickListener(button -> dismiss());
         view.findViewById(R.id.question_capture_photo).setOnClickListener(button -> launchCamera());
+        view.findViewById(R.id.question_camera_settings).setOnClickListener(button -> {
+            try {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + requireContext().getPackageName())));
+            } catch (ActivityNotFoundException failure) {
+                Toast.makeText(requireContext(), R.string.question_camera_settings_unavailable, Toast.LENGTH_SHORT).show();
+            }
+        });
+        renderCameraPermission(view);
+        view.findViewById(R.id.question_photo_reload).setOnClickListener(button -> remotePhotos.retry());
         view.findViewById(R.id.question_photo_upload).setOnClickListener(button -> {
             QuestionPhotoModel.State photo = photos.state().getValue();
             if (canEdit() && photo != null && !photo.busy && !photo.capturing) uploads.upload();
@@ -200,18 +241,16 @@ public class QuestionDetailFragment extends DialogFragment {
             community.setEnabled(!editor.isSaving());
         });
         photos.state().observe(getViewLifecycleOwner(), state -> {
-            if (!canEdit()) return;
-            showPhoto(view, state.photo);
-            if (state.photo != null && observedPhoto != state.photo) {
+            if (canEdit() && state.photo != null && observedPhoto != state.photo) {
                 observedPhoto = state.photo;
                 uploads.refresh();
             }
+            renderPhotos(view);
             renderPhotoActions(view);
-            TextView photoStatus = view.findViewById(R.id.question_photo_status);
-            int message = state.message != 0 ? state.message
-                    : state.busy ? R.string.question_photo_processing : 0;
-            photoStatus.setVisibility(message == 0 ? View.GONE : View.VISIBLE);
-            if (message != 0) photoStatus.setText(message);
+        });
+        remotePhotos.state().observe(getViewLifecycleOwner(), state -> {
+            renderPhotos(view);
+            renderPhotoActions(view);
         });
         uploads.state().observe(getViewLifecycleOwner(), state -> {
             if (!canEdit()) return;
@@ -220,6 +259,26 @@ public class QuestionDetailFragment extends DialogFragment {
             }
             renderPhotoActions(view);
         });
+    }
+
+    private void renderPhotos(View view) {
+        QuestionPhotoModel.State local = photos.state().getValue();
+        QuestionRemotePhotoModel.State remote = remotePhotos.state().getValue();
+        boolean allowed = canEdit();
+        boolean hasLocal = local != null && local.photo != null;
+        Bitmap selected = hasLocal ? local.photo : remote == null ? null : remote.photo;
+        showPhoto(view, allowed ? selected : null);
+        int message = local == null ? 0 : local.message;
+        if (message == 0 && local != null && local.busy) message = R.string.question_photo_processing;
+        if (message == 0 && !hasLocal && remote != null) message = remote.message;
+        if (!allowed) message = R.string.question_photo_upload_account;
+        TextView status = view.findViewById(R.id.question_photo_status);
+        status.setVisibility(message == 0 ? View.GONE : View.VISIBLE);
+        if (message != 0) status.setText(message);
+        View retry = view.findViewById(R.id.question_photo_reload);
+        retry.setVisibility(allowed && !hasLocal && remote != null && remote.message == R.string.question_photo_remote_failed
+                ? View.VISIBLE : View.GONE);
+        retry.setEnabled(remote != null && !remote.busy && local != null && !local.busy && !local.capturing);
     }
 
     private void renderPhotoActions(View view) {
@@ -237,6 +296,66 @@ public class QuestionDetailFragment extends DialogFragment {
         status.setVisibility(message != 0 && photo != null && photo.photo != null ? View.VISIBLE : View.GONE);
         if (message != 0) status.setText(message == R.string.question_photo_upload_progress
                 ? getString(message, upload.progress) : getString(message));
+        renderCameraPermission(view);
+    }
+
+    private boolean hasCameraPermission() {
+        return ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.CAMERA)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean hasRequestedCameraPermission() {
+        return requireContext().getSharedPreferences(CAMERA_PERMISSION_PREFS, Context.MODE_PRIVATE)
+                .getBoolean("requested", false);
+    }
+
+    private void requestCameraPermission(boolean captureAfterGrant) {
+        if (cameraRequestPending || !canEdit()) return;
+        cameraRequestPending = true;
+        captureAfterPermission = captureAfterGrant;
+        requireContext().getSharedPreferences(CAMERA_PERMISSION_PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean("requested", true).apply();
+        cameraPermission.launch(Manifest.permission.CAMERA);
+    }
+
+    private void explainCameraPermission() {
+        if (permissionExplanation != null && permissionExplanation.isShowing()) return;
+        permissionExplanation = new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.question_camera_permission_title)
+                .setMessage(R.string.question_camera_permission_rationale)
+                .setNegativeButton(R.string.question_camera_permission_later, null)
+                .setPositiveButton(R.string.question_camera_permission_request,
+                        (dialog, which) -> requestCameraPermission(true)).show();
+    }
+
+    private void renderCameraPermission(View view) {
+        boolean denied = !hasCameraPermission() && hasRequestedCameraPermission() && !cameraRequestPending;
+        TextView status = view.findViewById(R.id.question_camera_permission_status);
+        status.setVisibility(denied ? View.VISIBLE : View.GONE);
+        status.setText(R.string.question_camera_permission_denied);
+        view.findViewById(R.id.question_camera_settings).setVisibility(
+                denied && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)
+                        ? View.VISIBLE : View.GONE);
+    }
+
+    @Override public void onResume() {
+        super.onResume();
+        if (canEdit() && !hasCameraPermission() && !hasRequestedCameraPermission()) {
+            requestCameraPermission(false);
+        }
+        if (getView() != null) renderCameraPermission(requireView());
+    }
+
+    @Override public void onSaveInstanceState(@NonNull Bundle outState) {
+        outState.putBoolean(CAMERA_REQUEST_PENDING, cameraRequestPending);
+        outState.putBoolean(CAPTURE_AFTER_PERMISSION, captureAfterPermission);
+        super.onSaveInstanceState(outState);
+    }
+
+    @Override public void onDestroyView() {
+        if (permissionExplanation != null) permissionExplanation.dismiss();
+        permissionExplanation = null;
+        super.onDestroyView();
     }
 
     private boolean canEdit() {
@@ -247,6 +366,11 @@ public class QuestionDetailFragment extends DialogFragment {
     private void launchCamera() {
         QuestionPhotoUploadModel.State upload = uploads.state().getValue();
         if (!canEdit() || upload == null || upload.busy) {
+            return;
+        }
+        if (!hasCameraPermission()) {
+            if (shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) explainCameraPermission();
+            else requestCameraPermission(true);
             return;
         }
         Uri output = photos.beginCapture();

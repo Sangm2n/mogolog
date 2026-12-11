@@ -38,6 +38,7 @@ public class QuestionCameraContractTest {
     @Test public void fullPhotoSurvivesRecreationAndFailedRetakesKeepIt() {
         Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
         Context context = instrumentation.getTargetContext();
+        instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(), android.Manifest.permission.CAMERA);
         AtomicInteger mode = new AtomicInteger();
         AtomicInteger launches = new AtomicInteger();
         AtomicReference<Uri> output = new AtomicReference<>();

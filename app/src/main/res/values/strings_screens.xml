@@ -56,7 +56,17 @@
     <string name="question_take_photo">사진 찍기</string>
     <string name="question_camera_unavailable">사용 가능한 카메라 앱이 없어요.</string>
     <string name="question_camera_denied">카메라를 열 수 없어요. 카메라 앱 설정을 확인한 뒤 다시 시도해 주세요.</string>
+    <string name="question_camera_permission_title">카메라 권한 안내</string>
+    <string name="question_camera_permission_rationale">문제 사진을 촬영하려면 카메라 권한이 필요해요. 허용하지 않아도 사진 보기와 풀이·코멘트 작성은 계속할 수 있어요.</string>
+    <string name="question_camera_permission_denied">사진을 촬영하려면 카메라 권한을 허용해 주세요. 풀이·코멘트는 계속 작성할 수 있어요.</string>
+    <string name="question_camera_permission_request">권한 요청</string>
+    <string name="question_camera_permission_later">나중에</string>
+    <string name="question_camera_settings">카메라 권한 설정</string>
+    <string name="question_camera_settings_unavailable">앱 설정을 열 수 없어요. 기기의 설정에서 카메라 권한을 확인해 주세요.</string>
     <string name="question_photo_processing">사진을 준비하고 있어요.</string>
+    <string name="question_photo_remote_loading">저장된 사진을 불러오고 있어요.</string>
+    <string name="question_photo_remote_failed">사진을 불러오지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.</string>
+    <string name="question_photo_remote_retry">사진 다시 불러오기</string>
     <string name="question_photo_upload">사진 업로드</string>
     <string name="question_photo_upload_retry">사진 업로드 다시 시도</string>
     <string name="question_photo_upload_preparing">업로드할 사진을 준비하고 있어요.</string>

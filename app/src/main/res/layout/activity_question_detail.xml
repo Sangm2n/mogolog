@@ -116,12 +116,41 @@
             </FrameLayout>
 
             <TextView
+                android:id="@+id/question_camera_permission_status"
+                style="@style/TextCaption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_8"
+                android:accessibilityLiveRegion="polite"
+                android:visibility="gone" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/question_camera_settings"
+                style="@style/ScreenAction"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_8"
+                android:background="@drawable/bg_button_outline"
+                android:text="@string/question_camera_settings"
+                android:visibility="gone" />
+
+            <TextView
                 android:id="@+id/question_photo_status"
                 style="@style/TextCaption"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/space_8"
                 android:accessibilityLiveRegion="polite"
+                android:visibility="gone" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/question_photo_reload"
+                style="@style/ScreenAction"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_8"
+                android:background="@drawable/bg_button_outline"
+                android:text="@string/question_photo_remote_retry"
                 android:visibility="gone" />
 
             <androidx.appcompat.widget.AppCompatButton
