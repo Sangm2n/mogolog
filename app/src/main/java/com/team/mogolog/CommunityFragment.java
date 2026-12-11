@@ -34,6 +34,8 @@ public class CommunityFragment extends Fragment {
     private static final String STATE_SELECTION = "community_selection";
 
     private CommunityPostsController postsController;
+    private CommunityChatController chatController;
+    private boolean chatSelected, communityActive;
 
     private TextView scopeSummary;
     private View scopePanel;
@@ -102,6 +104,11 @@ public class CommunityFragment extends Fragment {
                 view.findViewById(R.id.buttonCommunityReload);
 
         postsController = new CommunityPostsController(view);
+        chatController = new CommunityChatController(view);
+        if (savedInstanceState != null) chatSelected = savedInstanceState.getBoolean("chatSelected", false);
+        view.findViewById(R.id.communityTabQuestions).setOnClickListener(v -> switchCommunityTab(false));
+        view.findViewById(R.id.communityTabChat).setOnClickListener(v -> switchCommunityTab(true));
+        switchCommunityTab(chatSelected);
 
         if (savedInstanceState != null && pendingSelection == null) {
             pendingSelection = CommunitySelection.fromBundle(savedInstanceState.getBundle(STATE_SELECTION));
@@ -110,6 +117,7 @@ public class CommunityFragment extends Fragment {
                 getViewLifecycleOwner(), (key, result) -> {
                     CommunitySelection requested = CommunitySelection.fromBundle(result);
                     if (requested == null) return;
+                    switchCommunityTab(false);
                     pendingSelection = requested;
                     if (examsLoaded && !loading) applyPendingSelection();
                 });
@@ -200,6 +208,7 @@ public class CommunityFragment extends Fragment {
         examsLoaded = false;
 
         postsController.clear();
+        if (chatController != null) chatController.clear();
         questionChips.removeAllViews();
         scopeSummary.setText("시험을 불러오는 중입니다…");
         loading = true;
@@ -342,6 +351,7 @@ public class CommunityFragment extends Fragment {
         if (!target.matches(exam)) {
             // Keep the requested scope for retry. Never show an unrelated first exam instead.
             postsController.clear();
+            if (chatController != null) chatController.clear();
             selectedExam = null;
             selectedSubject = null;
             selectedElective = null;
@@ -381,6 +391,7 @@ public class CommunityFragment extends Fragment {
 
     @Override
     public void onSaveInstanceState(@NonNull Bundle outState) {
+        outState.putBoolean("chatSelected", chatSelected);
         super.onSaveInstanceState(outState);
         CommunitySelection selection = pendingSelection != null ? pendingSelection : currentSelection();
         if (selection != null) outState.putBundle(STATE_SELECTION, selection.toBundle());
@@ -409,6 +420,7 @@ public class CommunityFragment extends Fragment {
 
         if (subjects.isEmpty()) {
             postsController.clear();
+            if (chatController != null) chatController.clear();
             electives.clear();
             questionNumbers.clear();
 
@@ -575,6 +587,7 @@ public class CommunityFragment extends Fragment {
 
         if (getQuestionCount() <= 0) {
             postsController.clear();
+            if (chatController != null) chatController.clear();
             textStatus.setText(
                     "이 과목의 문항 수 정보가 없습니다.\n"
                             + "시험 데이터의 questionCounts를 확인해주세요."
@@ -584,6 +597,7 @@ public class CommunityFragment extends Fragment {
                     selectedExam.getId(), examName, selectedSubject,
                     selectedElective, selectedQuestionNumber, questionNumbers
             );
+            chatController.select(selectedExam.getId(), selectedSubject, selectedElective);
         }
     }
 
@@ -627,6 +641,25 @@ public class CommunityFragment extends Fragment {
                         chip.getLeft() - questionStrip.getWidth() / 2 + chip.getWidth() / 2), 0);
             });
         }
+    }
+
+    private void setCommunityActive(boolean active) {
+        communityActive = active;
+        if (postsController != null) postsController.setActive(active && !chatSelected);
+        if (chatController != null) chatController.setActive(active && chatSelected);
+    }
+    private void switchCommunityTab(boolean chat) {
+        chatSelected = chat;
+        View root = getView();
+        if (root == null) return;
+        for (int id : new int[]{R.id.communityQuestionStrip, R.id.communityPosts,
+                R.id.textCommunityStatus, R.id.buttonCommunityWrite})
+            root.findViewById(id).setVisibility(chat ? View.GONE : View.VISIBLE);
+        for (int id : new int[]{R.id.communityMessages, R.id.communityChatStatus, R.id.communityChatComposer})
+            root.findViewById(id).setVisibility(chat ? View.VISIBLE : View.GONE);
+        root.findViewById(R.id.communityTabQuestions).setBackgroundResource(chat ? android.R.color.transparent : R.drawable.bg_card);
+        root.findViewById(R.id.communityTabChat).setBackgroundResource(chat ? R.drawable.bg_card : android.R.color.transparent);
+        setCommunityActive(communityActive);
     }
 
     private void setSelectorsEnabled(boolean enabled) {
@@ -696,29 +729,30 @@ public class CommunityFragment extends Fragment {
     @Override
     public void onStart() {
         super.onStart();
-        if (postsController != null) postsController.setActive(!isHidden());
+        setCommunityActive(!isHidden());
     }
 
     @Override
     public void onStop() {
-        if (postsController != null) postsController.setActive(false);
+        setCommunityActive(false);
         super.onStop();
     }
 
     @Override
     public void onHiddenChanged(boolean hidden) {
         super.onHiddenChanged(hidden);
-        if (postsController != null) postsController.setActive(!hidden && isResumed());
+        setCommunityActive(!hidden && isResumed());
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        if (postsController != null) postsController.setActive(!isHidden());
+        setCommunityActive(!isHidden());
     }
 
     @Override
     public void onDestroyView() {
+        if (chatController != null) { chatController.destroy(); chatController = null; }
         if (postsController != null) {
             postsController.destroy();
             postsController = null;
