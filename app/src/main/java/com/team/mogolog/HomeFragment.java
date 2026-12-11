@@ -39,23 +39,24 @@ public class HomeFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-      view.findViewById(R.id.buttonLogout)
-        .setOnClickListener(button -> {
-            FirebaseAuth.getInstance().signOut();
+        view.findViewById(R.id.buttonLogout)
+                .setOnClickListener(button -> {
+                    ExamReminder.disable(requireContext());
+                    FirebaseAuth.getInstance().signOut();
 
-            Intent intent = new Intent(
-                    requireContext(),
-                    LoginActivity.class
-            );
+                    Intent intent = new Intent(
+                            requireContext(),
+                            LoginActivity.class
+                    );
 
-            intent.addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK
-                            | Intent.FLAG_ACTIVITY_CLEAR_TASK
-            );
+                    intent.addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK
+                                    | Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    );
 
-            startActivity(intent);
-            requireActivity().finish();
-        });
+                    startActivity(intent);
+                    requireActivity().finish();
+                });
         HomeDataModel model = new ViewModelProvider(this).get(HomeDataModel.class);
         RadioGroup subjects = view.findViewById(R.id.home_trend_subjects);
         subjects.setOnCheckedChangeListener((group, id) -> showTrend(view, model.current(), id));
@@ -67,7 +68,9 @@ public class HomeFragment extends Fragment {
         });
         view.findViewById(R.id.home_data_retry).setOnClickListener(button -> model.reload());
         view.findViewById(R.id.home_demo_action).setOnClickListener(button -> model.toggleDemo());
-        view.findViewById(R.id.home_notifications).setEnabled(false);
+        view.findViewById(R.id.home_notifications).setEnabled(true);
+        view.findViewById(R.id.home_notifications).setOnClickListener(v ->
+                startActivity(new Intent(requireContext(), ExamReminderActivity.class)));
 
         model.data().observe(getViewLifecycleOwner(), data -> {
             showNextExam(view, data);
