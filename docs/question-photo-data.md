@@ -3,7 +3,7 @@
 안재한 담당 B7-1(오답 정리 데이터 구조), B10-1(사용자별 사진 경로)의 기준입니다.
 데이터 모델, 경로 생성, 부분 저장 값과 검증을 준비했고 원본 사진 촬영도 연결했습니다.
 업로드용 축소·압축과 Firebase Storage 업로드, 사진 주소 저장을 연결했습니다.
-서버 사진을 화면에 불러오는 작업과 보안 규칙 배포는 별도로 진행합니다.
+서버 사진 조회·표시와 실패 시 재시도도 연결했습니다. 보안 규칙 배포는 별도 작업입니다.
 
 ## Firestore 오답 문서
 
@@ -51,7 +51,23 @@ users/{uid}/notes/{examId}/{subject}/{questionNumber}/{새 UUID}.jpg
 
 `QuestionDetailFragment`는 `TakePicture` 계약에 전용 `FileProvider` URI를 전달해
 원본 크기의 JPEG를 받습니다. 작은 비트맵만 반환하는 `TakePicturePreview`는 사용하지 않습니다.
-외부 카메라 앱을 호출하므로 앱에 카메라/공유 저장소 권한을 추가하지 않습니다.
+문항 상세에 처음 진입하면 `RequestPermission` 계약으로 Android의 `CAMERA` 권한창을 표시합니다.
+이미 허용된 경우에는 요청하지 않습니다. 허용 직후 자동 촬영은 하지 않으며 **사진 찍기**로 촬영을 시작합니다.
+촬영 버튼에서 권한을 요청한 경우에는 허용 후 촬영을 이어갑니다. 공유 저장소 권한은 요청하지 않습니다.
+
+- 첫 자동 요청 여부는 앱의 `question_camera_permission` 설정에 저장합니다. 거부 후 화면 재진입이나
+  화면 회전으로 자동 재요청하지 않습니다. 이 설정은 백업·기기 전송에서 제외합니다.
+- 권한이 없는 상태에서 **사진 찍기**를 누르면 사용 이유를 안내하고 재요청합니다.
+  시스템이 추가 권한창을 표시하지 않는 상태에서는 화면의 **카메라 권한 설정**으로 앱 설정에 들어갈 수 있습니다.
+- 권한을 거부해도 서버/기기 사진 보기와 풀이·코멘트·완료 상태 편집을 계속할 수 있습니다.
+- 권한 요청 중 상태와 촬영 의도를 화면 재생성 시 복원합니다. 설정에서 돌아오면 현재 권한을 다시 확인합니다.
+- Manifest에 `CAMERA` 권한을 선언했으므로 외부 카메라를 실행하기 전에도 허용 여부를 검사합니다.
+  카메라와 자동 초점 하드웨어는 선택 기능으로 선언해 사진 촬영이 불가능한 기기에서도 나머지 기능을 사용할 수 있게 합니다.
+
+`QuestionCameraPermissionTest`는 실제 시스템 권한창의 허용/거부, 재요청, 설정 이동과 회전 후 중복 요청 방지를 검증합니다.
+이 테스트는 `cameraPermissionUi=true`로 선택 실행합니다. 각 테스트 메서드를 개별 실행하기 전에
+테스트 기기의 CAMERA 권한과 user-set/user-fixed 플래그를 초기화해야 합니다.
+일반 테스트 실행에서는 권한 UI 테스트를 건너뛰어 기존 테스트의 권한 상태와 충돌하지 않게 합니다.
 
 - 촬영 파일: `cache/question_captures/{계정·문항 키}_{새 UUID}.jpg`.
   `FileProvider`는 이 폴더만 공유하며 기존 사진이 있는 앱 전용 저장소는 공유하지 않습니다.
@@ -128,6 +144,34 @@ users/{uid}/notes/{examId}/{subject}/{questionNumber}/{새 UUID}.jpg
 없는 테스트 기기에서 임시 Auth 계정과 생성 이미지로 업로드/서버 주소 저장을 확인합니다.
 자체 생성한 Storage 객체·오답 문서·계정은 테스트 종료 시 정리합니다.
 
+## 서버 사진 조회·표시
+
+홈의 오답 목록과 시험 상세에서 여는 `QuestionDetailFragment`에 같은 조회 흐름을 적용했습니다.
+
+- 기기에 촬영 원본이 있으면 해당 사진을 우선 표시합니다. 새 촬영본은 업로드 전에도 보존하며
+  서버 조회 결과가 도착해도 덮어쓰지 않습니다. 기기 사진이 없을 때 서버 사진을 표시합니다.
+- `QuestionRemotePhotoModel`은 로그인한 사용자의 해당 `notes` 문서를 서버에서 읽습니다.
+  사진 필드가 없으면 정상적인 빈 사진 상태로 표시합니다. 코멘트·완료 상태는 변경하지 않습니다.
+- `photoStoragePath`가 있으면 해당 사용자·시험·과목·문항 경로인지 검사한 뒤 사용합니다.
+  경로가 없으면 기존 `photoUrl`의 Firebase Storage 참조를 사용합니다. 임의의 외부 URL을 직접
+  HTTP로 요청하지 않으며, 현재 앱의 Storage 버킷과 인증 상태를 사용합니다.
+  경로 필드가 있는데 잘못된 경로라면 URL로 우회하지 않고 오류로 처리합니다.
+- 다운로드는 최대 10MiB로 제한합니다. 받은 JPEG는 작업 스레드에서 긴 변 2048px 이하로
+  읽고 EXIF 방향을 보정합니다. 현재 업로드 제한은 계속 2MiB이며, 다운로드 상한은 예전 사진을 위한 값입니다.
+- 서버 사진은 `cache/question_remote_photos/`에 계정·문항·사진 참조별로 구분해 저장합니다.
+  다운로드 URL은 캐시 파일 이름에 그대로 넣지 않습니다. 같은 참조의 정상 캐시는 다시 사용합니다.
+  촬영 원본이나 업로드 재시도 기록에는 복사하지 않으므로 서버 사진만 본 경우 업로드 버튼은 표시하지 않습니다.
+- 조회·다운로드·이미지 읽기 실패 시 안내와 **사진 다시 불러오기** 버튼을 표시합니다.
+  재시도는 문서 주소부터 다시 읽고 캐시를 우회합니다. 현재 표시 중인 사진이 있다면 실패해도 유지합니다.
+  서버 메타데이터를 읽지 못한 첫 진입에서는 재연결 후 재시도가 필요합니다.
+- 화면 회전 시 ViewModel이 조회와 사진을 유지합니다. 계정 변경 시 표시한 서버 사진을 지우며,
+  재시도 이전 요청·다른 계정·닫힌 화면의 늦은 응답을 적용하지 않습니다. 예시 모드는 서버를 조회하지 않습니다.
+
+`RemotePhotoReferenceTest`와 `QuestionRemotePhotoTest`가 경로 검증, 기존 URL 호환,
+빈 사진, 실패·재시도, 잘못된 이미지, 캐시 재사용과 계정·요청 격리를 검증합니다.
+실제 Firebase 통합 테스트는 업로드 후 기기 원본을 삭제하고 홈·시험 상세에서 사진을 표시하며,
+홈 화면 재생성과 경로 없는 기존 URL 기록의 조회까지 확인합니다.
+
 ## 접근 권한과 후속 검증
 
 경로 구분과 클라이언트 검사는 접근 권한을 보장하지 않습니다. 실제 서비스 사용 시
@@ -143,5 +187,7 @@ URL만 있는 기존 기록, 재실행 후 조회, 계정 전환, 다른 사용�
 [Firestore 부분 저장](https://firebase.google.com/docs/firestore/manage-data/add-data),
 [사용자별 Storage 접근 조건](https://firebase.google.com/docs/storage/security/rules-conditions),
 [Android 파일 업로드](https://firebase.google.com/docs/storage/android/upload-files),
+[Android 파일 다운로드](https://firebase.google.com/docs/storage/android/download-files),
 [TakePicture 계약](https://developer.android.com/reference/androidx/activity/result/contract/ActivityResultContracts.TakePicture),
 [외부 카메라 앱과 권한](https://developer.android.com/privacy-and-security/minimize-permission-requests).
+[Android 런타임 권한 요청](https://developer.android.com/training/permissions/requesting).
