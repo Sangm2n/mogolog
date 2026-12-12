@@ -35,8 +35,9 @@
             <LinearLayout android:id="@+id/communityMessages" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" android:orientation="vertical" />
         </LinearLayout>
     </ScrollView>
-    <LinearLayout android:id="@+id/communityChatComposer" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:padding="12dp" android:gravity="center_vertical" android:visibility="gone" android:background="@color/card">
-        <EditText android:id="@+id/communityChatInput" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="48dp" android:maxLines="4" android:inputType="textMultiLine" android:hint="메시지 입력" android:background="@drawable/bg_input" android:padding="12dp" android:textSize="14sp" />
-        <Button android:id="@+id/communityChatSend" android:layout_width="56dp" android:layout_height="56dp" android:layout_marginStart="8dp" android:minWidth="48dp" android:text="↑" android:contentDescription="메시지 전송" />
+    <!-- 채팅 입력줄: 입력칸과 보내기 버튼 높이(48dp)·아래선을 맞춤 -->
+    <LinearLayout android:id="@+id/communityChatComposer" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingStart="12dp" android:paddingTop="10dp" android:paddingEnd="12dp" android:paddingBottom="10dp" android:gravity="bottom" android:visibility="gone" android:background="@color/card">
+        <EditText android:id="@+id/communityChatInput" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="48dp" android:maxLines="4" android:inputType="textMultiLine" android:gravity="center_vertical" android:hint="메시지 입력" android:background="@drawable/bg_input" android:padding="12dp" android:textSize="14sp" />
+        <Button android:id="@+id/communityChatSend" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="8dp" android:minWidth="0dp" android:minHeight="0dp" android:insetTop="0dp" android:insetBottom="0dp" android:padding="0dp" app:cornerRadius="12dp" app:backgroundTint="@color/primary" android:textColor="@color/white" android:textSize="18sp" android:textStyle="bold" android:text="↑" android:contentDescription="메시지 전송" />
     </LinearLayout>
 </LinearLayout>

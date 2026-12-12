@@ -11,11 +11,9 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
-import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -391,11 +389,8 @@ public class QuestionDetailFragment extends DialogFragment {
         preview.setVisibility(hasPhoto ? View.VISIBLE : View.GONE);
         view.findViewById(R.id.question_photo_label).setVisibility(hasPhoto ? View.GONE : View.VISIBLE);
         view.findViewById(R.id.question_photo_privacy_label).setVisibility(hasPhoto ? View.GONE : View.VISIBLE);
-        View controls = view.findViewById(R.id.question_photo_placeholder);
-        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) controls.getLayoutParams();
-        params.width = hasPhoto ? ViewGroup.LayoutParams.WRAP_CONTENT : ViewGroup.LayoutParams.MATCH_PARENT;
-        params.gravity = hasPhoto ? Gravity.BOTTOM | Gravity.END : Gravity.CENTER;
-        controls.setLayoutParams(params);
+        // 사진이 있으면 안내 문구 묶음은 숨기고 사진만 박스에 (촬영 버튼은 박스 밖 아래 오른쪽)
+        view.findViewById(R.id.question_photo_placeholder).setVisibility(hasPhoto ? View.GONE : View.VISIBLE);
         TextView capture = view.findViewById(R.id.question_capture_photo);
         capture.setText(hasPhoto ? R.string.question_retake_photo : R.string.question_take_photo);
     }

@@ -22,55 +22,63 @@ public class ExamReminderActivity extends AppCompatActivity {
     private TextView status;
     private Button enable;
     private boolean loading;
+    private boolean reserveAfterPermission; // 예약 버튼에서 권한을 물었으면 허용 후 바로 예약
     private final ActivityResultLauncher<String> permission = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(), allowed -> {
-                if (allowed) reserve();
-                else status.setText("알림 권한이 허용되지 않았습니다. 시스템 알림 설정에서 허용해주세요.");
+                if (allowed && reserveAfterPermission) reserve();
+                else if (allowed) display();
+                else status.setText("알림 권한이 허용되지 않았습니다. 예약 버튼을 누르면 알림 설정 화면으로 이동합니다.");
+                reserveAfterPermission = false;
             });
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         EdgeToEdge.enable(this);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
-        ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
+        // 화면은 activity_exam_reminder.xml (앱 공통 디자인)
+        setContentView(R.layout.activity_exam_reminder);
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (view, insets) -> {
             Insets safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-            view.setPadding(pad + safe.left, pad + safe.top, pad + safe.right, pad + safe.bottom);
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
             return insets;
         });
-        setContentView(root);
-        Button back = new Button(this); back.setText("‹ 홈으로"); root.addView(back);
+        TextView back = findViewById(R.id.reminder_back);
         back.setOnClickListener(v -> finish());
-        TextView title = new TextView(this); title.setText("다음 모의고사 알림"); title.setTextSize(22); root.addView(title);
-        TextView description = new TextView(this);
-        description.setText("가장 가까운 시험 1건을 전날 오전 9시(한국 시간)에 알려드립니다.\n절전 상태 등에 따라 실제 도착은 늦어질 수 있습니다.\n시험 일정 변경 후에는 다시 예약해주세요."); root.addView(description);
-        status = new TextView(this); status.setPadding(0,pad,0,pad); root.addView(status);
-        enable = new Button(this); enable.setText("다음 시험 알림 예약·갱신"); root.addView(enable);
+        status = findViewById(R.id.reminder_status);
+        enable = findViewById(R.id.reminder_enable);
         enable.setOnClickListener(v -> {
             if (Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this,
-                    Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                reserveAfterPermission = true;
                 permission.launch(Manifest.permission.POST_NOTIFICATIONS);
-            else reserve();
+            } else reserve();
         });
-        Button disable = new Button(this); disable.setText("예약 취소"); root.addView(disable);
+        Button disable = findViewById(R.id.reminder_disable);
         disable.setOnClickListener(v -> {
             if (loading) return;
             ExamReminder.disable(this); display();
         });
-        Button settings = new Button(this); settings.setText("시스템 알림 설정"); root.addView(settings);
-        settings.setOnClickListener(v -> {
-            Intent intent = Build.VERSION.SDK_INT >= 26
-                    ? new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())
-                    : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName()));
-            startActivity(intent);
-        });
-        Button test = new Button(this); test.setText("지금 테스트 알림 보내기"); root.addView(test);
+        Button test = findViewById(R.id.reminder_test);
         test.setOnClickListener(v -> {
             if (!ExamReminder.permitted(this)) { status.setText("알림 권한과 시스템 알림 설정을 먼저 확인해주세요."); return; }
             ExamReminder.show(this, true);
             Toast.makeText(this,"상단 알림창을 내려 확인해주세요.",Toast.LENGTH_LONG).show();
         });
+        askPermissionOnEnter(state);
+    }
+    // 화면에 처음 들어왔을 때 알림 권한이 없으면 바로 허용 창 띄우기 (화면 회전 때는 다시 안 물음)
+    private void askPermissionOnEnter(Bundle state) {
+        if (state != null || Build.VERSION.SDK_INT < 33) return;
+        if (androidx.core.content.ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        reserveAfterPermission = false;
+        permission.launch(Manifest.permission.POST_NOTIFICATIONS);
+    }
+    // 알림이 꺼져 있을 때 이 앱의 알림 설정 화면 열기
+    private void openNotificationSettings() {
+        Intent intent = Build.VERSION.SDK_INT >= 26
+                ? new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())
+                : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName()));
+        startActivity(intent);
     }
     @Override protected void onResume() { super.onResume(); if (!loading) display(); }
     private void display() {
@@ -83,7 +91,11 @@ public class ExamReminderActivity extends AppCompatActivity {
     }
     private void reserve() {
         if (loading) return;
-        if (!ExamReminder.permitted(this)) { status.setText("시스템 설정에서 앱과 알림 채널을 허용해주세요."); return; }
+        if (!ExamReminder.permitted(this)) {
+            status.setText("알림이 꺼져 있어 알림 설정 화면을 열었어요. 알림을 허용한 뒤 다시 예약해주세요.");
+            openNotificationSettings();
+            return;
+        }
         final String uid = FirebaseAuth.getInstance().getUid();
         if (uid == null) { status.setText("먼저 로그인해주세요."); return; }
         loading = true; enable.setEnabled(false); status.setText("시험 목록을 확인하고 있습니다.");
@@ -95,11 +107,14 @@ public class ExamReminderActivity extends AppCompatActivity {
             long earliest = Long.MAX_VALUE;
             // Nearest upcoming exam, including one whose reminder time has already passed.
             for (DocumentSnapshot doc : task.getResult()) {
+                // 평가원·교육청 시험만 (사설 모의고사는 제외)
+                String type = doc.getString("type");
+                if (!"평가원".equals(type) && !"교육청".equals(type)) continue;
                 long at = ExamReminder.time(doc.getString("date"));
                 long examDay = at < 0 ? -1 : at + 15L * 60 * 60 * 1000;
                 if (examDay > System.currentTimeMillis() && at < earliest) { earliest = at; next = doc; }
             }
-            if (next == null) { ExamReminder.disable(this); status.setText("등록된 다음 시험이 없습니다."); return; }
+            if (next == null) { ExamReminder.disable(this); status.setText("예정된 평가원·교육청 모의고사가 없습니다."); return; }
             if (earliest <= System.currentTimeMillis()) {
                 ExamReminder.disable(this);
                 status.setText("가장 가까운 시험은 이미 전날 오전 9시가 지났습니다. 해당 시험의 알림은 예약하지 않았습니다."); return;

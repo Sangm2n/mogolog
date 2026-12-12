@@ -51,7 +51,11 @@ public class MainActivity extends AppCompatActivity {
             Insets safeArea = insets.getInsets(WindowInsetsCompat.Type.systemBars()
                     | WindowInsetsCompat.Type.displayCutout());
             // The root owns the top/side insets; the navigation bar owns the bottom.
-            view.setPadding(safeArea.left, safeArea.top, safeArea.right, 0);
+            // 키보드가 올라오면 화면을 키보드 위로 줄이고, 입력하는 동안 하단 탭은 숨김 (채팅 입력칸이 가려지지 않게)
+            boolean keyboardShown = insets.isVisible(WindowInsetsCompat.Type.ime());
+            int keyboardHeight = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+            view.setPadding(safeArea.left, safeArea.top, safeArea.right, keyboardShown ? keyboardHeight : 0);
+            bottomNavigation.setVisibility(keyboardShown ? View.GONE : View.VISIBLE);
             return insets;
         });
 

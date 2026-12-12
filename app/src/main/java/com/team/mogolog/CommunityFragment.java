@@ -1,7 +1,9 @@
 package com.team.mogolog;
 
 import android.os.Bundle;
+import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -307,18 +309,10 @@ public class CommunityFragment extends Fragment {
                             name = exam.getId();
                         }
 
-                        String date = safe(exam.getDate());
-
-                        // 홈 그래프와 같은 줄임말 + 짧은 날짜 (예: 수능  11.19)
-                        if (date.length() == 10) {
-                            labels.add(HomeFragment.shortLabel(exam) + "  "
-                                    + date.substring(5, 7) + "." + date.substring(8, 10));
-                        } else {
-                            labels.add(name);
-                        }
+                        labels.add(name);
                     }
 
-                    setItems(spinnerExam, labels);
+                    setExamItems(labels);
                     spinnerExam.setEnabled(true);
                     examsLoaded = true;
                     if (pendingSelection != null) {
@@ -676,6 +670,41 @@ public class CommunityFragment extends Fragment {
         spinnerSubject.setEnabled(enabled);
         spinnerElective.setEnabled(enabled);
         spinnerQuestion.setEnabled(enabled);
+    }
+
+    // 시험 목록: 접혀 있을 땐 정식 이름 한 줄, 펼치면 "정식 이름 / 종류 배지 · 날짜" 두 줄
+    private void setExamItems(List<String> names) {
+        final List<Exam> shown = new ArrayList<>(exams);
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(
+                requireContext(), android.R.layout.simple_spinner_item, new ArrayList<>(names)) {
+            @NonNull
+            @Override
+            public View getDropDownView(int position, View convertView, @NonNull ViewGroup parent) {
+                View row = convertView;
+                if (row == null || row.findViewById(R.id.community_exam_name) == null) {
+                    row = LayoutInflater.from(getContext()).inflate(R.layout.item_community_exam, parent, false);
+                }
+                Exam exam = shown.get(position);
+                ((TextView) row.findViewById(R.id.community_exam_name)).setText(getItem(position));
+
+                TextView type = row.findViewById(R.id.community_exam_type);
+                type.setText(exam.getType());
+                if ("교육청".equals(exam.getType())) {
+                    type.setBackgroundResource(R.drawable.bg_badge_education);
+                    type.setTextColor(ContextCompat.getColor(getContext(), R.color.badge_education_text));
+                } else if ("사설".equals(exam.getType())) {
+                    type.setBackgroundResource(R.drawable.bg_badge_private);
+                    type.setTextColor(ContextCompat.getColor(getContext(), R.color.badge_private_text));
+                } else {
+                    type.setBackgroundResource(R.drawable.bg_badge_kice);
+                    type.setTextColor(ContextCompat.getColor(getContext(), R.color.badge_kice_text));
+                }
+
+                ((TextView) row.findViewById(R.id.community_exam_date)).setText(ExamReminder.dayText(exam.getDate()));
+                return row;
+            }
+        };
+        spinnerExam.setAdapter(adapter);
     }
 
     private void setItems(Spinner spinner, List<String> labels) {
