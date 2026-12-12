@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.CheckBox;
 import android.widget.Toast;
 
@@ -276,7 +277,17 @@ public class ExamInputActivity extends AppCompatActivity {
     }
 
     // 누른 과목 칩만 체크하고 고른 과목을 subject에 저장
+    // 키보드 닫기 (점수 입력 후 문항 번호·과목·저장을 누를 때)
+    void hideKeyboard() {
+        View focused = getCurrentFocus();
+        if (focused == null) return;
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        imm.hideSoftInputFromWindow(focused.getWindowToken(), 0);
+        focused.clearFocus();
+    }
+
     void selectSubject(CheckBox chip) {
+        hideKeyboard();
         // 바꾸기 전 과목의 입력 내용 보관
         if (subject != null) {
             rawDraft.put(subject, binding.examInputRawScore.getText().toString());
@@ -367,6 +378,7 @@ public class ExamInputActivity extends AppCompatActivity {
             numberBinding.wrongNumber.setText(String.valueOf(number));
             numberBinding.wrongNumber.setSelected(wrongNumbers.contains(number));
             numberBinding.wrongNumber.setOnClickListener(v -> {
+                hideKeyboard();
                 if (wrongNumbers.contains(number)) {
                     wrongNumbers.remove(Integer.valueOf(number));
                 } else {
@@ -450,6 +462,7 @@ public class ExamInputActivity extends AppCompatActivity {
     // 원점수를 입력한 과목을 전부 검사한 뒤, 선택과목과 과목별 성적을 저장
     void saveAll() {
         if (saving) return;
+        hideKeyboard();
         // 지금 보고 있는 과목의 입력도 보관함에 넣기
         if (subject != null) {
             rawDraft.put(subject, binding.examInputRawScore.getText().toString());
