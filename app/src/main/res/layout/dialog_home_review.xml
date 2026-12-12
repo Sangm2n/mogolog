@@ -6,12 +6,25 @@
     android:paddingStart="@dimen/space_16"
     android:paddingEnd="@dimen/space_16">
 
+    <!-- 미정리 문항만 보여주므로 필터는 숨김 (자바에서 참조하므로 뷰는 남겨둠) -->
     <androidx.appcompat.widget.AppCompatCheckBox
         android:id="@+id/home_review_pending_filter"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:minHeight="@dimen/touch_target_min"
-        android:text="@string/review_only_pending" />
+        android:text="@string/review_only_pending"
+        android:visibility="gone" />
+
+    <!-- 몇 개 남았는지 -->
+    <TextView
+        android:id="@+id/home_review_summary"
+        style="@style/TextBody"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="10dp"
+        android:textColor="@color/text_sub"
+        android:textSize="13sp"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/home_review_empty"
@@ -24,5 +37,7 @@
     <ListView
         android:id="@+id/home_review_list"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
+        android:layout_height="wrap_content"
+        android:divider="@android:color/transparent"
+        android:dividerHeight="8dp" />
 </LinearLayout>

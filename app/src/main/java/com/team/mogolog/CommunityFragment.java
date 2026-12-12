@@ -25,8 +25,11 @@ import com.team.mogolog.model.Exam;
 import com.team.mogolog.model.FirestorePaths;
 import com.team.mogolog.model.Subjects;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public class CommunityFragment extends Fragment {
@@ -267,7 +270,11 @@ public class CommunityFragment extends Fragment {
                         return;
                     }
 
-                    exams.addAll(task.getResult());
+                    // 아직 치르지 않은 시험은 질문이 없으니 목록에서 뺀다.
+                    String today = new SimpleDateFormat("yyyy-MM-dd", Locale.KOREA).format(new Date());
+                    for (Exam exam : task.getResult()) {
+                        if (safe(exam.getDate()).compareTo(today) <= 0) exams.add(exam);
+                    }
 
                     // 날짜가 최신인 시험부터 표시한다.
                     exams.sort((first, second) -> {
@@ -302,11 +309,13 @@ public class CommunityFragment extends Fragment {
 
                         String date = safe(exam.getDate());
 
-                        labels.add(
-                                date.isEmpty()
-                                        ? name
-                                        : name + " (" + date + ")"
-                        );
+                        // 홈 그래프와 같은 줄임말 + 짧은 날짜 (예: 수능  11.19)
+                        if (date.length() == 10) {
+                            labels.add(HomeFragment.shortLabel(exam) + "  "
+                                    + date.substring(5, 7) + "." + date.substring(8, 10));
+                        } else {
+                            labels.add(name);
+                        }
                     }
 
                     setItems(spinnerExam, labels);

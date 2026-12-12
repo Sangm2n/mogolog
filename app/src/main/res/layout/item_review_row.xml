@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_card_muted"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="12dp">
+
+    <!-- 문항 번호 (빨간 배지) -->
+    <TextView
+        android:id="@+id/review_number"
+        android:layout_width="40dp"
+        android:layout_height="32dp"
+        android:background="@drawable/bg_badge_error"
+        android:gravity="center"
+        android:textColor="@color/error"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        tools:text="20" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="12dp"
+        android:orientation="vertical">
+
+        <!-- 과목 + 번호 -->
+        <TextView
+            android:id="@+id/review_title"
+            style="@style/TextBody"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/text_main"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            tools:text="수학 20번" />
+
+        <!-- 시험 이름 -->
+        <TextView
+            android:id="@+id/review_exam"
+            style="@style/TextBody"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/text_sub"
+            android:textSize="12sp"
+            tools:text="메가스터디 킬링캠프 1회" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:text="›"
+        android:textColor="@color/text_hint"
+        android:textSize="20sp" />
+</LinearLayout>

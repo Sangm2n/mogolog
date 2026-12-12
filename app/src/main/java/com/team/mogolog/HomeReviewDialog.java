@@ -3,6 +3,7 @@ package com.team.mogolog;
 import android.app.Dialog;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
 import android.widget.ListView;
@@ -28,9 +29,8 @@ public class HomeReviewDialog extends DialogFragment {
     @NonNull
     @Override
     public Dialog onCreateDialog(Bundle savedInstanceState) {
-        if (savedInstanceState != null) {
-            pendingOnly = savedInstanceState.getBoolean(STATE_PENDING_ONLY, true);
-        }
+        // 오답 정리 창은 항상 미정리 문항만 보여줌 (필터 체크박스는 숨김)
+        pendingOnly = true;
         HomeDataModel model = new ViewModelProvider(requireParentFragment()).get(HomeDataModel.class);
         AlertDialog.Builder builder = new AlertDialog.Builder(requireContext());
         View view = android.view.LayoutInflater.from(builder.getContext())
@@ -38,14 +38,30 @@ public class HomeReviewDialog extends DialogFragment {
         CheckBox filter = view.findViewById(R.id.home_review_pending_filter);
         ListView list = view.findViewById(R.id.home_review_list);
         TextView empty = view.findViewById(R.id.home_review_empty);
+        TextView summary = view.findViewById(R.id.home_review_summary);
         filter.setSaveEnabled(false);
         filter.setChecked(pendingOnly);
 
         List<HomeData.ReviewItem> visible = new ArrayList<>();
-        ArrayAdapter<String> rows = new ArrayAdapter<>(builder.getContext(), android.R.layout.simple_list_item_1);
+        // 한 줄 = {문항 번호, "과목 N번", 시험 이름}
+        ArrayAdapter<String[]> rows = new ArrayAdapter<String[]>(builder.getContext(), R.layout.item_review_row) {
+            @NonNull
+            @Override
+            public View getView(int position, View convertView, @NonNull ViewGroup parent) {
+                View row = convertView;
+                if (row == null) {
+                    row = android.view.LayoutInflater.from(getContext()).inflate(R.layout.item_review_row, parent, false);
+                }
+                String[] values = getItem(position);
+                ((TextView) row.findViewById(R.id.review_number)).setText(values[0]);
+                ((TextView) row.findViewById(R.id.review_title)).setText(values[1]);
+                ((TextView) row.findViewById(R.id.review_exam)).setText(values[2]);
+                return row;
+            }
+        };
         list.setAdapter(rows);
         list.setEmptyView(empty);
-        Runnable render = () -> renderQueue(model.current(), visible, rows, empty);
+        Runnable render = () -> renderQueue(model.current(), visible, rows, empty, summary);
         filter.setOnCheckedChangeListener((button, checked) -> {
             pendingOnly = checked;
             render.run();
@@ -69,9 +85,9 @@ public class HomeReviewDialog extends DialogFragment {
     }
 
     private void renderQueue(HomeData data, List<HomeData.ReviewItem> visible,
-                             ArrayAdapter<String> rows, TextView empty) {
+                             ArrayAdapter<String[]> rows, TextView empty, TextView summary) {
         visible.clear();
-        List<String> labels = new ArrayList<>();
+        List<String[]> labels = new ArrayList<>();
         if (data.owner != null && data.scoresAvailable && (!pendingOnly || data.notesAvailable)) {
             ReviewDrafts drafts = new ReviewDrafts(requireContext(), data.owner);
             for (HomeData.ReviewItem item : data.reviewItems(drafts::done)) {
@@ -82,12 +98,10 @@ public class HomeReviewDialog extends DialogFragment {
                 Exam exam = data.exam(item.score.getExamId());
                 String examName = exam != null && exam.getName() != null
                         ? exam.getName() : item.score.getExamId();
-                String state = getString(item.done ? R.string.question_review_done : R.string.review_pending);
-                if (!data.notesAvailable && drafts.done(item.noteId) == null) {
-                    state = getString(R.string.value_placeholder);
-                }
-                labels.add(getString(R.string.review_row, examName, item.score.getSubject(),
-                        item.number, state));
+                labels.add(new String[] {
+                        String.valueOf(item.number),
+                        item.score.getSubject() + " " + item.number + "번",
+                        examName });
             }
         }
         if (data.loading) {
@@ -98,6 +112,12 @@ public class HomeReviewDialog extends DialogFragment {
             empty.setText(R.string.review_load_issue);
         } else {
             empty.setText(R.string.review_no_items);
+        }
+        if (visible.isEmpty()) {
+            summary.setVisibility(View.GONE);
+        } else {
+            summary.setText("정리 안 한 문항 " + visible.size() + "개 · 누르면 바로 정리할 수 있어요");
+            summary.setVisibility(View.VISIBLE);
         }
         rows.setNotifyOnChange(false);
         rows.clear();

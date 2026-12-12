@@ -98,11 +98,26 @@ public final class ExamReminder {
         String name = prefs(c).getString("name", "모의고사");
         NotificationCompat.Builder notification = new NotificationCompat.Builder(c, CHANNEL)
                 .setSmallIcon(R.drawable.ic_exam_notification)
-                .setContentTitle(test ? "모고로그 테스트 알림" : "내일은 모의고사 날이에요")
-                .setContentText(test ? "알림을 누르면 모고로그가 열립니다." : name + " 준비물을 확인해주세요.")
+                .setContentTitle("[D-1] 내일은 모의고사 날이에요")
+                .setContentText(name + " · " + dayText(prefs(c).getString("date", "")))
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(
+                        name + " · " + dayText(prefs(c).getString("date", ""))
+                                + "\n틀린 문제 다시 보고, 신분증·필기구 챙기세요!"))
                 .setContentIntent(tap).setAutoCancel(true);
         try { NotificationManagerCompat.from(c).notify(701, notification.build()); }
         catch (SecurityException ignored) { }
+    }
+    // "2027-03-23" → "3월 23일(화)"
+    static String dayText(String date) {
+        try {
+            SimpleDateFormat in = new SimpleDateFormat("yyyy-MM-dd", Locale.KOREA);
+            in.setTimeZone(TimeZone.getTimeZone("Asia/Seoul"));
+            SimpleDateFormat out = new SimpleDateFormat("M월 d일(E)", Locale.KOREA);
+            out.setTimeZone(TimeZone.getTimeZone("Asia/Seoul"));
+            return out.format(in.parse(date));
+        } catch (Exception e) {
+            return "내일";
+        }
     }
     private ExamReminder() { }
 }

@@ -11,21 +11,48 @@
         android:orientation="vertical"
         android:padding="24dp">
 
+        <!-- 로고 (파란 둥근 네모 + M) -->
         <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:layout_gravity="center_horizontal"
             android:layout_marginTop="32dp"
-            android:text="모고로그"
+            android:background="@drawable/bg_button_primary"
+            android:gravity="center"
+            android:text="M"
+            android:textColor="@color/white"
             android:textSize="32sp"
             android:textStyle="bold" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:gravity="center"
+            android:text="모고로그"
+            android:textSize="32sp"
+            android:textStyle="bold" />
+
+        <!-- 한 줄 소개 -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:layout_marginBottom="32dp"
-            android:text="이메일로 로그인해주세요."
+            android:gravity="center"
+            android:text="틀린 문제는 기록하고, 같이 풀고"
+            android:textColor="@color/text_sub"
             android:textSize="16sp" />
+
+        <!-- 입력 안내 (위 소개와 떨어뜨리고 왼쪽 정렬·진한 글자로 구분) -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="40dp"
+            android:layout_marginBottom="12dp"
+            android:text="이메일로 로그인해주세요."
+            android:textColor="@color/text_main"
+            android:textSize="15sp"
+            android:textStyle="bold" />
 
         <EditText
             android:id="@+id/editLoginEmail"
@@ -55,13 +82,35 @@
             android:minHeight="48dp"
             android:text="로그인" />
 
-        <Button
-            android:id="@+id/buttonGoSignUp"
+        <!-- 처음이신가요? 회원가입 (회원가입은 자바에서 Button으로 받아서 글자 버튼으로 둠) -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:minHeight="48dp"
-            android:text="회원가입" />
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="처음이신가요?"
+                android:textColor="@color/text_hint"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/buttonGoSignUp"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:minHeight="48dp"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:text="회원가입"
+                android:textColor="@color/primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
     </LinearLayout>
 </ScrollView>
