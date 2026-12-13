@@ -38,6 +38,13 @@
             android:paddingVertical="2dp"
             android:textColor="@color/badge_kice_text"
             tools:text="평가원" />
+        <Button
+            android:id="@+id/exam_card_delete"
+            style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:text="삭제"
+            android:visibility="gone" />
     </LinearLayout>
 
     <!-- 날짜 (기록 탭에서는 과목별 점수) -->

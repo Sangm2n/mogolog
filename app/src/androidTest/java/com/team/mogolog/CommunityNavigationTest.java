@@ -90,6 +90,51 @@ public class CommunityNavigationTest {
         }
     }
 
+    @Test public void searchAndPersonalListWorkAlongsideExamWideChat() {
+        FixtureCommunityFragment.response = Tasks.forResult(exams());
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                addCommunity(activity);
+                activity.openQuestionCommunity("exam", "수학", "기하", 30);
+            });
+            awaitSelection(scenario, "수학", "기하", 30);
+            scenario.onActivity(activity -> {
+                ((TextView) activity.findViewById(R.id.communityNumberSearch)).setText("14");
+                activity.findViewById(R.id.communitySearchSubmit).performClick();
+            });
+            awaitSelection(scenario, "수학", "공통 문항", 14);
+            scenario.onActivity(activity -> {
+                CommunityFragment fragment = (CommunityFragment) activity.getSupportFragmentManager()
+                        .findFragmentByTag("tab_community");
+                activity.findViewById(R.id.communityMyQuestions).performClick();
+                MyQuestionsDialog dialog = (MyQuestionsDialog) fragment.getChildFragmentManager()
+                        .findFragmentByTag("my_questions");
+                assertTrue(dialog.requireDialog().isShowing());
+                dialog.dismissNow();
+                activity.findViewById(R.id.communityTabChat).performClick();
+                assertEquals(View.GONE, activity.findViewById(R.id.spinnerCommunitySubject).getVisibility());
+                assertEquals(View.GONE, activity.findViewById(R.id.layoutCommunityElective).getVisibility());
+                TextView summary = activity.findViewById(R.id.communityScopeSummary);
+                assertTrue(summary.getText().toString().contains("대상 시험 · 전체 채팅"));
+                TextView input = activity.findViewById(R.id.communityChatInput);
+                input.setText("임시 메시지");
+                activity.findViewById(R.id.communityTabQuestions).performClick();
+                activity.findViewById(R.id.communityScopeSummary).performClick();
+            });
+            await(scenario, activity -> activity.findViewById(R.id.spinnerCommunitySubject).isShown());
+            scenario.onActivity(activity -> {
+                ((Spinner) activity.findViewById(R.id.spinnerCommunitySubject)).setSelection(2);
+            });
+            await(scenario, activity -> ((TextView) activity.findViewById(R.id.communityScopeSummary))
+                    .getText().toString().contains("영어"));
+            scenario.onActivity(activity -> {
+                activity.findViewById(R.id.communityTabChat).performClick();
+                TextView input = activity.findViewById(R.id.communityChatInput);
+                assertEquals("임시 메시지", input.getText().toString());
+            });
+        }
+    }
+
     private static void addCommunity(MainActivity activity) {
         Fragment fixture = new FixtureCommunityFragment();
         activity.getSupportFragmentManager().beginTransaction()

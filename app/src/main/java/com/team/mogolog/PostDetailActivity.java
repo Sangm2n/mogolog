@@ -80,6 +80,13 @@ public class PostDetailActivity extends AppCompatActivity {
             return;
         }
         postRef = FirebaseFirestore.getInstance().collection("posts").document(postId);
+        findViewById(R.id.postDetailDelete).setOnClickListener(v ->
+                new androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("질문 삭제")
+                        .setMessage("이 질문을 삭제할까요? 목록에서 사라지고 이 글의 답변도 볼 수 없게 됩니다.")
+                        .setNegativeButton("취소", null)
+                        .setPositiveButton("삭제", (dialog, which) -> deleteMyPost())
+                        .show());
         model = new ViewModelProvider(this).get(AnswerSendModel.class);
         model.state().observe(this, state -> {
             sending = state.sending;
@@ -103,6 +110,28 @@ public class PostDetailActivity extends AppCompatActivity {
         updateInput();
     }
 
+    private void deleteMyPost() {
+        String uid = FirebaseAuth.getInstance().getUid();
+        if (uid == null) return;
+        View button = findViewById(R.id.postDetailDelete);
+        button.setEnabled(false);
+        FirebaseFirestore.getInstance().runTransaction(transaction -> {
+            DocumentSnapshot post = transaction.get(postRef);
+            if (post.exists()) {
+                if (!uid.equals(post.getString("uid")) || !uid.equals(FirebaseAuth.getInstance().getUid())) {
+                    throw new IllegalStateException("작성자만 삭제할 수 있습니다.");
+                }
+                transaction.delete(postRef);
+            }
+            return null;
+        }).addOnCompleteListener(this, task -> {
+            button.setEnabled(true);
+            if (task.isSuccessful()) finish();
+            Toast.makeText(this, task.isSuccessful() ? "질문을 삭제했습니다."
+                    : "질문을 삭제하지 못했습니다. 연결과 권한을 확인해주세요.", Toast.LENGTH_LONG).show();
+        });
+    }
+
     @Override
     protected void onStart() {
         super.onStart();
@@ -114,6 +143,12 @@ public class PostDetailActivity extends AppCompatActivity {
             if (!started || request != generation) return;
             postAvailable = error == null && post != null && post.exists();
             updateInput();
+            String uid = FirebaseAuth.getInstance().getUid();
+            findViewById(R.id.postDetailDelete).setVisibility(postAvailable && uid != null
+                    && uid.equals(post.getString("uid")) ? View.VISIBLE : View.GONE);
+            answers.setVisibility(postAvailable ? View.VISIBLE : View.GONE);
+            answerHeading.setVisibility(postAvailable ? View.VISIBLE : View.GONE);
+            status.setVisibility(postAvailable ? View.VISIBLE : View.GONE);
             if (!postAvailable) {
                 title.setText(error == null ? "삭제되었거나 존재하지 않는 질문입니다." : "질문 조회 실패");
                 content.setText(error == null ? "" : error.getLocalizedMessage());

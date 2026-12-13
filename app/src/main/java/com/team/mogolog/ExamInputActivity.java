@@ -2,19 +2,23 @@ package com.team.mogolog;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.GridLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
-import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -167,8 +171,8 @@ public class ExamInputActivity extends AppCompatActivity {
         binding.examInputSocialRecycler.setLayoutManager(new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false));
         binding.examInputSocialRecycler.setAdapter(new ChipAdapter(Subjects.SOCIAL_INQUIRY));
 
-        // 틀린 문항: 한 줄에 7칸씩
-        binding.examInputWrongRecycler.setLayoutManager(new GridLayoutManager(this, 7));
+        int columns = getResources().getConfiguration().screenWidthDp < 330 ? 4 : 5;
+        binding.examInputWrongGrid.setColumnCount(columns);
         updateSummary();
 
         // 기본값 불러오기
@@ -352,7 +356,30 @@ public class ExamInputActivity extends AppCompatActivity {
     // 고른 과목의 문항 수만큼 번호 칸을 만들고, 선택 개수와 선택과목 범위 안내 표시
     void showWrongNumbers() {
         int count = exam.getQuestionCounts().get(subject);
-        binding.examInputWrongRecycler.setAdapter(new NumberAdapter(count));
+        binding.examInputBulk.setVisibility(View.VISIBLE);
+        binding.examInputBulk.setOnClickListener(v -> showBulkInput(count));
+        GridLayout grid = binding.examInputWrongGrid;
+        grid.removeAllViews();
+        int columns = grid.getColumnCount();
+        for (int index = 0; index < count; index++) {
+            TextView button = ItemWrongNumberBinding.inflate(getLayoutInflater(), grid, false).getRoot();
+            GridLayout.LayoutParams params = (GridLayout.LayoutParams) button.getLayoutParams();
+            params.width = 0;
+            params.rowSpec = GridLayout.spec(index / columns);
+            params.columnSpec = GridLayout.spec(index % columns, GridLayout.FILL, 1f);
+            int number = index + 1;
+            button.setText(String.valueOf(number));
+            button.setSelected(wrongNumbers.contains(number));
+            button.setOnClickListener(v -> {
+                hideKeyboard();
+                if (!wrongNumbers.remove(Integer.valueOf(number))) {
+                    wrongNumbers.add(number);
+                }
+                v.setSelected(wrongNumbers.contains(number));
+                binding.examInputWrongCount.setText(wrongNumbers.size() + "개 선택됨");
+            });
+            grid.addView(button, params);
+        }
         binding.examInputWrongCount.setText(wrongNumbers.size() + "개 선택됨");
 
         if (subject.equals("국어")) {
@@ -366,53 +393,44 @@ public class ExamInputActivity extends AppCompatActivity {
         }
     }
 
-    class NumberViewHolder extends RecyclerView.ViewHolder {
-        ItemWrongNumberBinding numberBinding;
-
-        public NumberViewHolder(@NonNull ItemWrongNumberBinding numberBinding) {
-            super(numberBinding.getRoot());
-            this.numberBinding = numberBinding;
-        }
-
-        private void bind(int number) {
-            numberBinding.wrongNumber.setText(String.valueOf(number));
-            numberBinding.wrongNumber.setSelected(wrongNumbers.contains(number));
-            numberBinding.wrongNumber.setOnClickListener(v -> {
-                hideKeyboard();
-                if (wrongNumbers.contains(number)) {
-                    wrongNumbers.remove(Integer.valueOf(number));
-                } else {
-                    wrongNumbers.add(number);
+    private void showBulkInput(int count) {
+        EditText input = new EditText(this);
+        input.setHint("예: 3, 7, 12, 20-22");
+        input.setText(TextUtils.join(", ", wrongNumbers));
+        input.setSelection(input.length());
+        input.setMaxLines(5);
+        int inset = Math.round(20 * getResources().getDisplayMetrics().density);
+        input.setPadding(inset, inset, inset, inset);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(subject + " 오답 일괄 입력")
+                .setMessage("1~" + count + "번까지 쉼표나 공백으로 구분하세요. 빈칸으로 적용하면 선택이 모두 해제돼요.")
+                .setView(input)
+                .setNegativeButton("취소", null)
+                .setPositiveButton("적용", null)
+                .show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            List<Integer> numbers = new ArrayList<>();
+            for (String token : input.getText().toString().split("[,，\\s]+")) {
+                if (token.isEmpty()) continue;
+                if (!token.matches("[0-9]{1,2}([-~][0-9]{1,2})?")) {
+                    input.setError("번호 또는 범위를 입력하세요. 예: 3, 7, 12-15");
+                    return;
                 }
-                numberBinding.wrongNumber.setSelected(wrongNumbers.contains(number));
-                binding.examInputWrongCount.setText(wrongNumbers.size() + "개 선택됨");
-            });
-        }
-    }
-
-    class NumberAdapter extends RecyclerView.Adapter<NumberViewHolder> {
-        int count;
-
-        public NumberAdapter(int count) {
-            this.count = count;
-        }
-
-        @NonNull
-        @Override
-        public NumberViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            ItemWrongNumberBinding numberBinding = ItemWrongNumberBinding.inflate(getLayoutInflater(), parent, false);
-            return new NumberViewHolder(numberBinding);
-        }
-
-        @Override
-        public void onBindViewHolder(@NonNull NumberViewHolder holder, int position) {
-            holder.bind(position + 1);
-        }
-
-        @Override
-        public int getItemCount() {
-            return count;
-        }
+                String[] range = token.split("[-~]");
+                int first = Integer.parseInt(range[0]);
+                int last = Integer.parseInt(range[range.length - 1]);
+                if (first < 1 || last > count || first > last) {
+                    input.setError("1~" + count + " 사이의 번호를 작은 수부터 범위로 입력하세요.");
+                    return;
+                }
+                for (int number = first; number <= last; number++) {
+                    if (!numbers.contains(number)) numbers.add(number);
+                }
+            }
+            wrongNumbers = numbers;
+            showWrongNumbers();
+            dialog.dismiss();
+        });
     }
 
     // 이 시험에 저장된 내 성적을 과목별로 불러오기

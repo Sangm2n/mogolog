@@ -43,6 +43,9 @@ public final class CommunityPostsController {
     private final LinearLayout list;
     private final TextView status;
     private final Button write;
+    private final Button more;
+    private static final int PAGE_SIZE = 50;
+    private int visibleLimit = PAGE_SIZE;
     private ListenerRegistration registration;
     private BottomSheetDialog composer;
     private boolean active;
@@ -61,11 +64,21 @@ public final class CommunityPostsController {
         status = root.findViewById(R.id.textCommunityStatus);
         write = root.findViewById(R.id.buttonCommunityWrite);
         write.setOnClickListener(v -> compose());
+        more = root.findViewById(R.id.communityMoreQuestions);
+        more.setOnClickListener(v -> {
+            visibleLimit += PAGE_SIZE;
+            listen();
+        });
         clear();
     }
 
     public void select(String examId, String examName, String subject,
                        String elective, int question, List<Integer> numbers) {
+        if (!java.util.Objects.equals(this.examId, examId)
+                || !java.util.Objects.equals(this.subject, subject)
+                || !java.util.Objects.equals(this.elective, elective) || this.question != question) {
+            visibleLimit = PAGE_SIZE;
+        }
         this.examId = examId;
         this.examName = examName;
         this.subject = subject;
@@ -94,6 +107,7 @@ public final class CommunityPostsController {
     }
 
     private void stopListener() {
+        more.setVisibility(View.GONE);
         revision++;
         if (registration != null) registration.remove();
         registration = null;
@@ -118,7 +132,7 @@ public final class CommunityPostsController {
         registration = db.collection("posts")
                 .whereArrayContains("scopeKeys", scopeKey(examId, subject, elective, question))
                 .orderBy("createdAt", Query.Direction.DESCENDING)
-                .limit(50)
+                .limit(visibleLimit + 1L)
                 .addSnapshotListener((snapshot, error) -> {
                     if (destroyed || !active || request != revision) return;
                     list.removeAllViews();
@@ -130,8 +144,11 @@ public final class CommunityPostsController {
                         status.setText("아직 등록된 질문이 없습니다. 첫 질문을 남겨보세요.");
                         return;
                     }
-                    status.setText("최근 질문 " + snapshot.size() + "개");
-                    for (DocumentSnapshot post : snapshot.getDocuments()) addPost(post);
+                    List<DocumentSnapshot> documents = snapshot.getDocuments();
+                    int shown = Math.min(documents.size(), visibleLimit);
+                    status.setText("질문 " + shown + "개");
+                    for (int i = 0; i < shown; i++) addPost(documents.get(i));
+                    more.setVisibility(documents.size() > shown ? View.VISIBLE : View.GONE);
                 });
     }
 

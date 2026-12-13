@@ -14,6 +14,10 @@ import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import com.team.mogolog.model.FirestorePaths;
+import com.team.mogolog.model.Subjects;
+import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.Tasks;
+import com.google.firebase.Timestamp;
 
 public final class CommunityChatController {
     private final View root;
@@ -24,7 +28,12 @@ public final class CommunityChatController {
     private final FirebaseFirestore db = FirebaseFirestore.getInstance();
     private final Map<String,String> drafts = new HashMap<>();
     private ListenerRegistration listener;
-    private String room, exam, subject, elective;
+    private static final int MESSAGE_LIMIT = 50;
+    private String room, exam;
+    private final Set<String> previousRooms = new LinkedHashSet<>();
+    private final List<DocumentSnapshot> previousMessages = new ArrayList<>();
+    private List<DocumentSnapshot> currentMessages = Collections.emptyList();
+    private boolean historyFailed, loadingHistory, currentLoaded;
     private boolean active, destroyed, sending;
     private long revision;
     private DocumentReference retryRef;
@@ -44,42 +53,91 @@ public final class CommunityChatController {
         return Base64.encodeToString(text.getBytes(StandardCharsets.UTF_8),
                 Base64.URL_SAFE|Base64.NO_WRAP|Base64.NO_PADDING);
     }
-    public void select(String exam,String subject,String elective) {
-        String next=encode(exam)+"."+encode(subject)+"."+encode(elective==null?"":elective);
-        if(next.equals(room)) return;
-        if(room!=null) drafts.put(room,input.getText().toString());
-        this.exam=exam;this.subject=subject;this.elective=elective;room=next;
-        input.setText(drafts.containsKey(room)?drafts.get(room):"");
-        listen();update();
+    public void select(String examId, List<String> subjects) {
+        String next = encode(examId);
+        if (next.equals(room)) return;
+        if (room != null) drafts.put(room, input.getText().toString());
+        exam = examId;
+        room = next;
+        previousRooms.clear();
+        for (String subject : subjects) {
+            String prefix = room + "." + encode(subject) + ".";
+            previousRooms.add(prefix);
+            if (Subjects.COMMON[0].equals(subject)) {
+                for (String elective : Subjects.KOREAN_ELECTIVES) previousRooms.add(prefix + encode(elective));
+            } else if (Subjects.COMMON[1].equals(subject)) {
+                for (String elective : Subjects.MATH_ELECTIVES) previousRooms.add(prefix + encode(elective));
+            }
+        }
+        input.setText(drafts.getOrDefault(room, ""));
+        listen();
+        update();
     }
     public void clear() {
         if(room!=null) drafts.put(room,input.getText().toString());
         room=null;stop();list.removeAllViews();
-        status.setText("시험과 과목을 선택해주세요.");update();
+        status.setText("시험을 선택해주세요.");update();
     }
     public void setActive(boolean value) {
         if(destroyed||active==value)return;
         active=value;if(value)listen();else stop();update();
     }
     private void stop(){revision++;if(listener!=null)listener.remove();listener=null;}
-    private void listen(){
-        stop();list.removeAllViews();
-        if(!active||room==null)return;
-        final long request=revision;
+    private Query recentMessages(String roomId) {
+        return db.collection("chats").document(roomId).collection("messages")
+                .orderBy("createdAt", Query.Direction.DESCENDING).limit(MESSAGE_LIMIT);
+    }
+
+    private void listen() {
+        stop();
+        list.removeAllViews();
+        if (!active || room == null) return;
+        final long request = revision;
+        previousMessages.clear();
+        currentMessages = Collections.emptyList();
+        currentLoaded = false;
+        historyFailed = false;
+        loadingHistory = !previousRooms.isEmpty();
         status.setText("채팅을 불러오는 중입니다.");
-        listener=db.collection("chats").document(room).collection("messages")
-                .orderBy("createdAt",Query.Direction.DESCENDING).limit(50)
-                .addSnapshotListener((snapshot,error)->{
-                    if(destroyed||!active||request!=revision)return;
-                    list.removeAllViews();
-                    if(error!=null){status.setText("채팅 조회 실패: "+error.getLocalizedMessage());return;}
-                    if(snapshot==null||snapshot.isEmpty()){
-                        status.setText("아직 메시지가 없습니다. 첫 이야기를 남겨보세요.");return;
-                    }
-                    status.setText("최근 메시지 "+snapshot.size()+"개 · 사진 없이 글로 대화해요");
-                    List<DocumentSnapshot> docs=snapshot.getDocuments();
-                    for(int i=docs.size()-1;i>=0;i--)addMessage(docs.get(i));
-                });
+        listener = recentMessages(room).addSnapshotListener((snapshot, error) -> {
+            if (request != revision) return;
+            if (error != null || snapshot == null) {
+                currentLoaded = false;
+                status.setText("채팅을 불러오지 못했습니다. 새로고침해주세요.");
+                return;
+            }
+            currentLoaded = true;
+            currentMessages = snapshot.getDocuments();
+            renderMessages();
+        });
+        if (!loadingHistory) return;
+        List<Task<QuerySnapshot>> reads = new ArrayList<>();
+        for (String previous : previousRooms) reads.add(recentMessages(previous).get());
+        Tasks.whenAllComplete(reads).addOnCompleteListener(done -> {
+            if (request != revision) return;
+            loadingHistory = false;
+            for (Task<QuerySnapshot> read : reads) {
+                if (read.isSuccessful()) previousMessages.addAll(read.getResult().getDocuments());
+                else historyFailed = true;
+            }
+            if (currentLoaded) renderMessages();
+        });
+    }
+
+    private void renderMessages() {
+        List<DocumentSnapshot> merged = new ArrayList<>(previousMessages);
+        merged.addAll(currentMessages);
+        merged.sort(Comparator.comparing((DocumentSnapshot doc) ->
+                doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
+                Comparator.nullsLast(Comparator.<Timestamp>naturalOrder()))
+                .thenComparing(doc -> doc.getReference().getPath()));
+        list.removeAllViews();
+        int start = Math.max(0, merged.size() - MESSAGE_LIMIT);
+        for (int i = start; i < merged.size(); i++) addMessage(merged.get(i));
+        if (historyFailed) status.setText("일부 이전 대화를 불러오지 못했습니다. 새로고침해주세요.");
+        else if (loadingHistory && merged.isEmpty()) status.setText("이전 대화를 불러오는 중입니다.");
+        else if (merged.isEmpty()) status.setText("아직 메시지가 없습니다. 첫 이야기를 남겨보세요.");
+        else status.setText("최근 메시지 " + (merged.size() - start) + "개");
     }
     private void addMessage(DocumentSnapshot doc){
         boolean mine=Objects.equals(doc.getString("uid"),FirebaseAuth.getInstance().getUid());
@@ -103,7 +161,7 @@ public final class CommunityChatController {
         if(sending||room==null||!active)return;
         if(uid==null){status.setText("로그인 후 채팅을 이용해주세요.");return;}
         if(content.isEmpty()){input.setError("메시지를 입력해주세요.");return;}
-        final String targetRoom=room,targetExam=exam,targetSubject=subject,targetElective=elective;
+        final String targetRoom=room,targetExam=exam;
         String key=uid+"\n"+targetRoom+"\n"+content;
         if(!key.equals(retryKey)||retryRef==null){retryKey=key;retryRef=db.collection("chats").document(targetRoom).collection("messages").document();}
         final DocumentReference target=retryRef;
@@ -116,7 +174,7 @@ public final class CommunityChatController {
             }
             Map<String,Object> data=new HashMap<>();
             data.put("uid",uid);data.put("nickname",nickname);data.put("content",content);
-            data.put("examId",targetExam);data.put("subject",targetSubject);data.put("elective",targetElective);
+            data.put("examId",targetExam);data.put("subject","전체");data.put("elective",null);
             data.put("createdAt",FieldValue.serverTimestamp());
             target.set(data).addOnCompleteListener(task->{
                 if(destroyed)return;

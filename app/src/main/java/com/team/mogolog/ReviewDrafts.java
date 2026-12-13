@@ -63,6 +63,21 @@ final class ReviewDrafts {
                 .remove(key(noteId) + ".done").apply();
     }
 
+    void clearDeletedQuestions(java.util.Set<String> ids) {
+        SharedPreferences.Editor editor = preferences.edit();
+        SharedPreferences.Editor uploads = context.getSharedPreferences(
+                "question_photo_uploads", Context.MODE_PRIVATE).edit();
+        for (String id : ids) {
+            String prefix = key(id);
+            editor.remove(prefix + ".comment").remove(prefix + ".done");
+            uploads.remove(prefix + ".path").remove(prefix + ".hash")
+                    .remove(prefix + ".url").remove(prefix + ".saved");
+            new AtomicFile(photoFile(id)).delete();
+        }
+        editor.apply();
+        uploads.apply();
+    }
+
     Bitmap photo(String noteId) {
         try {
             return PhotoPreview.read(new AtomicFile(photoFile(noteId)));
