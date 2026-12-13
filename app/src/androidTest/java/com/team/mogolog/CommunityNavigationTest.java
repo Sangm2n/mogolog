@@ -99,11 +99,6 @@ public class CommunityNavigationTest {
             });
             awaitSelection(scenario, "수학", "기하", 30);
             scenario.onActivity(activity -> {
-                ((TextView) activity.findViewById(R.id.communityNumberSearch)).setText("14");
-                activity.findViewById(R.id.communitySearchSubmit).performClick();
-            });
-            awaitSelection(scenario, "수학", "공통 문항", 14);
-            scenario.onActivity(activity -> {
                 CommunityFragment fragment = (CommunityFragment) activity.getSupportFragmentManager()
                         .findFragmentByTag("tab_community");
                 activity.findViewById(R.id.communityMyQuestions).performClick();

@@ -1,39 +1,44 @@
 package com.team.mogolog;
 
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.gms.tasks.OnCompleteListener;
+import com.google.android.gms.tasks.OnSuccessListener;
+import com.google.android.gms.tasks.Task;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.Query;
+import com.google.firebase.firestore.QuerySnapshot;
+import com.google.firebase.firestore.WriteBatch;
 import com.team.mogolog.databinding.FragmentExamListBinding;
 import com.team.mogolog.databinding.ItemExamCardBinding;
 import com.team.mogolog.model.Exam;
 import com.team.mogolog.model.FirestorePaths;
+import com.team.mogolog.model.Note;
 import com.team.mogolog.model.Score;
 
-import com.google.android.gms.tasks.Task;
-import com.google.android.gms.tasks.Tasks;
-import com.google.firebase.firestore.QuerySnapshot;
-import com.google.firebase.firestore.Source;
-import com.google.firebase.firestore.WriteBatch;
-import com.team.mogolog.model.Note;
-import java.util.HashSet;
-import java.util.Set;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 // 시험 기록 탭 (A5): 내가 성적을 넣은 시험 목록
 public class ExamListFragment extends Fragment {
@@ -41,6 +46,7 @@ public class ExamListFragment extends Fragment {
     private FragmentExamListBinding binding;
     private List<Exam> myExams = new ArrayList<>(); // 성적을 넣은 시험
     private Map<String, String> scoreText = new HashMap<>(); // 시험별 "국어 92 · 수학 84"
+    private Map<String, String> takenDates = new HashMap<>(); // 시험별 응시일
     private String selectedType = null; // null이면 전체
 
     public ExamListFragment() {
@@ -81,9 +87,25 @@ public class ExamListFragment extends Fragment {
                 .get()
                 .addOnSuccessListener(result -> {
                     scoreText.clear();
+                    takenDates.clear();
+
+                    // 국어, 수학, 영어, 한국사, 탐구 순서로 정렬
+                    List<Score> scores = new ArrayList<>();
                     for (DocumentSnapshot doc : result.getDocuments()) {
-                        Score score = doc.toObject(Score.class);
+                        scores.add(doc.toObject(Score.class));
+                    }
+                    Collections.sort(scores, new Comparator<Score>() {
+                        @Override
+                        public int compare(Score a, Score b) {
+                            return subjectOrder(a.getSubject()) - subjectOrder(b.getSubject());
+                        }
+                    });
+
+                    for (Score score : scores) {
                         String examId = score.getExamId();
+                        if (score.getTakenDate() != null) {
+                            takenDates.put(examId, score.getTakenDate());
+                        }
                         String text = score.getSubject() + " " + score.getRawScore();
                         if (scoreText.get(examId) == null) {
                             scoreText.put(examId, text);
@@ -95,7 +117,7 @@ public class ExamListFragment extends Fragment {
                 });
     }
 
-    // 시험 목록을 최신순으로 불러와 성적 있는 시험만 남기기
+    // 시험 목록을 불러와 성적 있는 시험만 남기기
     private void loadExams() {
         FirebaseFirestore.getInstance()
                 .collection(FirestorePaths.EXAMS)
@@ -109,64 +131,123 @@ public class ExamListFragment extends Fragment {
                             myExams.add(exam);
                         }
                     }
+
+                    // 응시일 최신순 (응시일이 없으면 시행일)
+                    Collections.sort(myExams, new Comparator<Exam>() {
+                        @Override
+                        public int compare(Exam a, Exam b) {
+                            return dayOf(b).compareTo(dayOf(a));
+                        }
+                    });
                     showExams();
                 });
     }
 
+    // 응시일 (없으면 시행일)
+    private String dayOf(Exam exam) {
+        String day = takenDates.get(exam.getId());
+        if (day == null) {
+            day = exam.getDate();
+        }
+        return day;
+    }
+
+    // 과목 순서 (탐구는 맨 뒤)
+    private int subjectOrder(String subject) {
+        if ("국어".equals(subject)) return 0;
+        if ("수학".equals(subject)) return 1;
+        if ("영어".equals(subject)) return 2;
+        if ("한국사".equals(subject)) return 3;
+        return 4;
+    }
+
+    // 삭제 확인 창
     private void confirmDelete(Exam exam) {
-        String uid = FirebaseAuth.getInstance().getUid();
-        if (uid == null) return;
-        new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+        new AlertDialog.Builder(requireContext())
                 .setTitle("시험 기록 삭제")
-                .setMessage(exam.getName() + "의 내 성적과 오답 노트를 모두 삭제할까요? 삭제 후에는 복구할 수 없습니다.")
+                .setMessage(exam.getName() + "의 내 성적과 오답 노트를 모두 삭제할까요?\n삭제하면 되돌릴 수 없어요.")
                 .setNegativeButton("취소", null)
-                .setPositiveButton("삭제", (dialog, which) -> deleteExamRecord(uid, exam))
+                .setPositiveButton("삭제", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        deleteScores(exam);
+                    }
+                })
                 .show();
     }
 
-    private void deleteExamRecord(String uid, Exam exam) {
-        String examId = exam.getId();
+    // 1. 이 시험의 내 성적 지우기
+    private void deleteScores(Exam exam) {
+        String uid = FirebaseAuth.getInstance().getUid();
         FirebaseFirestore db = FirebaseFirestore.getInstance();
-        ReviewDrafts drafts = new ReviewDrafts(requireContext(), uid);
-        Set<String> draftIds = new HashSet<>();
+        WriteBatch batch = db.batch();
+        Set<String> noteIds = new HashSet<>(); // 폰에 남은 임시 메모도 지울 문항들
+
+        // 시험의 모든 문항
         if (exam.getQuestionCounts() != null) {
-            for (Map.Entry<String, Integer> subject : exam.getQuestionCounts().entrySet()) {
-                if (subject.getValue() == null) continue;
-                for (int number = 1; number <= subject.getValue(); number++) {
-                    draftIds.add(Note.makeId(uid, examId, subject.getKey(), number));
+            for (String subject : exam.getQuestionCounts().keySet()) {
+                int count = exam.getQuestionCounts().get(subject);
+                for (int number = 1; number <= count; number++) {
+                    noteIds.add(Note.makeId(uid, exam.getId(), subject, number));
                 }
             }
         }
-        Task<QuerySnapshot> scores = db.collection(FirestorePaths.SCORES).whereEqualTo("uid", uid)
-                .whereEqualTo("examId", examId).get(Source.SERVER);
-        Task<QuerySnapshot> notes = db.collection(FirestorePaths.NOTES).whereEqualTo("uid", uid)
-                .whereEqualTo("examId", examId).get(Source.SERVER);
-        Tasks.whenAll(scores, notes).onSuccessTask(ignored -> {
-            if (!uid.equals(FirebaseAuth.getInstance().getUid())) {
-                throw new IllegalStateException("로그인 상태가 변경되었습니다.");
-            }
-            WriteBatch batch = db.batch();
-            for (DocumentSnapshot document : scores.getResult()) {
-                Score score = document.toObject(Score.class);
-                if (score != null && score.getWrongNumbers() != null) {
-                    for (Integer number : score.getWrongNumbers()) {
-                        if (number != null) draftIds.add(Note.makeId(uid, examId, score.getSubject(), number));
+
+        db.collection(FirestorePaths.SCORES)
+                .whereEqualTo("uid", uid)
+                .whereEqualTo("examId", exam.getId())
+                .get()
+                .addOnSuccessListener(new OnSuccessListener<QuerySnapshot>() {
+                    @Override
+                    public void onSuccess(QuerySnapshot result) {
+                        for (DocumentSnapshot doc : result.getDocuments()) {
+                            Score score = doc.toObject(Score.class);
+                            if (score.getWrongNumbers() != null) {
+                                for (int number : score.getWrongNumbers()) {
+                                    noteIds.add(Note.makeId(uid, exam.getId(), score.getSubject(), number));
+                                }
+                            }
+                            batch.delete(doc.getReference());
+                        }
+                        deleteNotes(exam, batch, noteIds);
                     }
+                });
+    }
+
+    // 2. 이 시험의 오답 노트 지우기
+    private void deleteNotes(Exam exam, WriteBatch batch, Set<String> noteIds) {
+        String uid = FirebaseAuth.getInstance().getUid();
+        FirebaseFirestore.getInstance()
+                .collection(FirestorePaths.NOTES)
+                .whereEqualTo("uid", uid)
+                .whereEqualTo("examId", exam.getId())
+                .get()
+                .addOnSuccessListener(new OnSuccessListener<QuerySnapshot>() {
+                    @Override
+                    public void onSuccess(QuerySnapshot result) {
+                        for (DocumentSnapshot doc : result.getDocuments()) {
+                            noteIds.add(doc.getId());
+                            batch.delete(doc.getReference());
+                        }
+                        commitDelete(uid, batch, noteIds);
+                    }
+                });
+    }
+
+    // 3. 한 번에 지우고 목록 새로고침
+    private void commitDelete(String uid, WriteBatch batch, Set<String> noteIds) {
+        batch.commit().addOnCompleteListener(new OnCompleteListener<Void>() {
+            @Override
+            public void onComplete(@NonNull Task<Void> task) {
+                if (!isAdded()) return;
+                if (task.isSuccessful()) {
+                    new ReviewDrafts(requireContext(), uid).clearDeletedQuestions(noteIds);
+                    loadMyScores();
+                    Toast.makeText(requireContext(), "시험 기록을 삭제했어요", Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(requireContext(), "삭제하지 못했어요. 인터넷 연결을 확인해 주세요", Toast.LENGTH_SHORT).show();
                 }
-                batch.delete(document.getReference());
             }
-            for (DocumentSnapshot document : notes.getResult()) {
-                draftIds.add(document.getId());
-                batch.delete(document.getReference());
-            }
-            return batch.commit();
-        }).addOnCompleteListener(task -> {
-            if (task.isSuccessful()) drafts.clearDeletedQuestions(draftIds);
-            if (!isAdded() || getView() == null) return;
-            if (task.isSuccessful()) loadMyScores();
-            android.widget.Toast.makeText(requireContext(), task.isSuccessful()
-                    ? "시험 기록과 오답 노트를 삭제했습니다." : "삭제하지 못했습니다. 연결과 권한을 확인해주세요.",
-                    android.widget.Toast.LENGTH_LONG).show();
         });
     }
 
@@ -215,7 +296,13 @@ public class ExamListFragment extends Fragment {
         public void bind(Exam exam) {
             cardBinding.examCardName.setText(exam.getName());
             cardBinding.examCardDelete.setVisibility(View.VISIBLE);
-            cardBinding.examCardDelete.setOnClickListener(v -> confirmDelete(exam));
+            // 삭제 버튼
+            cardBinding.examCardDelete.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    confirmDelete(exam);
+                }
+            });
 
             cardBinding.examCardType.setText(exam.getType());
             if ("교육청".equals(exam.getType())) {

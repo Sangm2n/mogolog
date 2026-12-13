@@ -23,10 +23,6 @@
                 <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/bg_card" android:gravity="center" android:text="문항별 질문" android:textColor="@color/text_main" android:textStyle="bold" android:id="@+id/communityTabQuestions" android:enabled="true" android:clickable="true" android:focusable="true" />
                 <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:enabled="true" android:gravity="center" android:text="채팅" android:textColor="@color/text_hint" android:id="@+id/communityTabChat" android:clickable="true" android:focusable="true" />
             </LinearLayout>
-            <LinearLayout android:id="@+id/communitySearchBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="8dp">
-                <EditText android:id="@+id/communityNumberSearch" android:layout_width="0dp" android:layout_height="wrap_content" android:minHeight="48dp" android:layout_weight="1" android:hint="문항 번호 검색" android:inputType="number" android:maxLength="3" android:imeOptions="actionSearch" android:singleLine="true" android:textSize="15sp" />
-                <Button android:id="@+id/communitySearchSubmit" style="@style/Widget.MaterialComponents.Button.TextButton" android:layout_width="wrap_content" android:layout_height="48dp" android:text="검색" />
-            </LinearLayout>
             <HorizontalScrollView android:id="@+id/communityQuestionStrip" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:scrollbars="none">
                 <com.google.android.material.chip.ChipGroup android:id="@+id/communityQuestionChips" android:layout_width="wrap_content" android:layout_height="wrap_content" app:chipSpacingHorizontal="4dp" app:selectionRequired="true" app:singleLine="true" app:singleSelection="true" />
             </HorizontalScrollView>
