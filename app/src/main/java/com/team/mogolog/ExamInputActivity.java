@@ -1,7 +1,9 @@
 package com.team.mogolog;
 
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
@@ -9,6 +11,7 @@ import android.widget.CheckBox;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -18,14 +21,18 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.gms.tasks.OnCompleteListener;
+import com.google.android.gms.tasks.Task;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.SetOptions;
 import com.team.mogolog.databinding.ActivityExamInputBinding;
 import com.team.mogolog.databinding.ItemExamInputChipBinding;
 import com.team.mogolog.databinding.ItemWrongNumberBinding;
 import com.team.mogolog.model.Exam;
 import com.team.mogolog.model.FirestorePaths;
+import com.team.mogolog.model.Note;
 import com.team.mogolog.model.Score;
 import com.team.mogolog.model.Subjects;
 import com.team.mogolog.model.User;
@@ -35,9 +42,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 public class ExamInputActivity extends AppCompatActivity {
     private boolean saving;
@@ -214,14 +223,27 @@ public class ExamInputActivity extends AppCompatActivity {
                 Toast.makeText(this, "국어, 수학, 탐구 2과목을 모두 골라 주세요", Toast.LENGTH_SHORT).show();
                 return;
             }
+            Map<String, Object> defaults = new HashMap<>();
+            defaults.put("koreanElective", korean);
+            defaults.put("mathElective", math);
+            defaults.put("inquiry1", inquiry.get(0));
+            defaults.put("inquiry2", inquiry.get(1));
+
+            // 회원 정보 문서가 없어도 저장되도록 merge, 저장이 끝난 뒤에 안내
             FirebaseFirestore.getInstance()
                     .collection(FirestorePaths.USERS)
                     .document(FirebaseAuth.getInstance().getUid())
-                    .update("koreanElective", korean,
-                            "mathElective", math,
-                            "inquiry1", inquiry.get(0),
-                            "inquiry2", inquiry.get(1));
-            Toast.makeText(this, "기본값으로 저장했어요", Toast.LENGTH_SHORT).show();
+                    .set(defaults, SetOptions.merge())
+                    .addOnCompleteListener(new OnCompleteListener<Void>() {
+                        @Override
+                        public void onComplete(@NonNull Task<Void> task) {
+                            if (task.isSuccessful()) {
+                                Toast.makeText(ExamInputActivity.this, "기본값으로 저장했어요", Toast.LENGTH_SHORT).show();
+                            } else {
+                                Toast.makeText(ExamInputActivity.this, "기본값을 저장하지 못했어요", Toast.LENGTH_SHORT).show();
+                            }
+                        }
+                    });
         });
 
     }
@@ -481,6 +503,7 @@ public class ExamInputActivity extends AppCompatActivity {
         for (String name : rawDraft.keySet()) {
             String rawText = rawDraft.get(name);
             if (rawText.isEmpty()) continue;
+            if (!isSelectedSubject(name)) continue; // 지금 고르지 않은 탐구는 저장 안 함
 
             // 국어·수학·영어는 100점, 한국사·탐구는 50점 만점
             int max = 50;
@@ -514,12 +537,46 @@ public class ExamInputActivity extends AppCompatActivity {
             }
             count++;
         }
-        if (count == 0) {
+        // 예전에 저장했지만 지금은 고르지 않은 탐구 과목
+        final List<String> removed = new ArrayList<>();
+        for (String name : saved.keySet()) {
+            if (!isSelectedSubject(name)) removed.add(name);
+        }
+
+        if (count == 0 && removed.isEmpty()) {
             Toast.makeText(this, "원점수를 입력한 과목이 없어요", Toast.LENGTH_SHORT).show();
             return;
         }
 
-        // 2) 저장
+        // 지울 과목이 있으면 한 번 더 확인
+        if (removed.isEmpty()) {
+            saveToFirebase(count, removed);
+        } else {
+            final int checkedCount = count;
+            new AlertDialog.Builder(this)
+                    .setTitle("탐구 과목 변경")
+                    .setMessage(TextUtils.join(", ", removed) + " 성적과 오답 정리가 삭제돼요. 저장할까요?")
+                    .setNegativeButton("취소", null)
+                    .setPositiveButton("저장", new DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(DialogInterface dialog, int which) {
+                            saveToFirebase(checkedCount, removed);
+                        }
+                    })
+                    .show();
+        }
+    }
+
+    // 지금 고른 과목인지 (국어·수학·영어·한국사는 항상, 탐구는 고른 것만)
+    boolean isSelectedSubject(String name) {
+        for (String common : Subjects.COMMON) {
+            if (common.equals(name)) return true;
+        }
+        return inquiry.contains(name);
+    }
+
+    // 2) 저장: 고른 과목 성적은 저장, 고르지 않은 탐구 성적과 오답 정리는 삭제
+    void saveToFirebase(int count, List<String> removed) {
         String uid = FirebaseAuth.getInstance().getUid();
         if (uid == null) {
             Toast.makeText(this, "로그인 후 다시 저장해 주세요", Toast.LENGTH_SHORT).show();
@@ -541,6 +598,7 @@ public class ExamInputActivity extends AppCompatActivity {
         for (String name : rawDraft.keySet()) {
             String rawText = rawDraft.get(name);
             if (rawText.isEmpty()) continue;
+            if (!isSelectedSubject(name)) continue;
 
             String elective = null;
             if (name.equals("국어")) elective = korean;
@@ -572,6 +630,19 @@ public class ExamInputActivity extends AppCompatActivity {
             batch.set(db.collection(FirestorePaths.SCORES).document(Score.makeId(uid, examId, name)), score);
         }
 
+        // 고르지 않은 탐구 과목의 성적과 오답 정리 지우기
+        final Set<String> noteIds = new HashSet<>();
+        for (String name : removed) {
+            batch.delete(db.collection(FirestorePaths.SCORES).document(Score.makeId(uid, examId, name)));
+            Integer questions = exam.getQuestionCounts().get(name);
+            if (questions == null) continue;
+            for (int number = 1; number <= questions; number++) {
+                String noteId = Note.makeId(uid, examId, name, number);
+                noteIds.add(noteId);
+                batch.delete(db.collection(FirestorePaths.NOTES).document(noteId));
+            }
+        }
+
         // 시험 고르기·성적 입력을 닫고 기록 탭으로 돌아가기
         saving = true;
         binding.examInputSave.setEnabled(false);
@@ -587,7 +658,12 @@ public class ExamInputActivity extends AppCompatActivity {
                 Toast.makeText(this, "저장하지 못했어요. 연결과 접근 권한을 확인한 뒤 다시 저장해 주세요", Toast.LENGTH_LONG).show();
                 return;
             }
-            Toast.makeText(this, savedCount + "과목 저장했어요", Toast.LENGTH_SHORT).show();
+            new ReviewDrafts(this, uid).clearDeletedQuestions(noteIds); // 폰에 남은 임시 메모도 정리
+            if (savedCount > 0) {
+                Toast.makeText(this, savedCount + "과목 저장했어요", Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(this, "고르지 않은 과목 성적을 지웠어요", Toast.LENGTH_SHORT).show();
+            }
             Intent intent = new Intent(this, MainActivity.class);
             intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(intent);

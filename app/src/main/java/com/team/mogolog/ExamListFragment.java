@@ -181,6 +181,8 @@ public class ExamListFragment extends Fragment {
         String uid = FirebaseAuth.getInstance().getUid();
         FirebaseFirestore db = FirebaseFirestore.getInstance();
         WriteBatch batch = db.batch();
+        // 이 시험에서 고른 선택과목도 같이 지우기 (다시 추가할 때 예전 선택이 안 나오게)
+        batch.delete(db.collection(FirestorePaths.SELECTIONS).document(uid + "_" + exam.getId()));
         Set<String> noteIds = new HashSet<>(); // 폰에 남은 임시 메모도 지울 문항들
 
         // 시험의 모든 문항
