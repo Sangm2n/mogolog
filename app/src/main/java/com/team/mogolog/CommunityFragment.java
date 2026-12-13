@@ -1,7 +1,9 @@
 package com.team.mogolog;
 
 import android.os.Bundle;
+import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -31,8 +33,11 @@ import com.team.mogolog.model.Exam;
 import com.team.mogolog.model.FirestorePaths;
 import com.team.mogolog.model.Subjects;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public class CommunityFragment extends Fragment {
@@ -330,7 +335,11 @@ public class CommunityFragment extends Fragment {
                         return;
                     }
 
-                    exams.addAll(task.getResult());
+                    // 아직 치르지 않은 시험은 질문이 없으니 목록에서 뺀다.
+                    String today = new SimpleDateFormat("yyyy-MM-dd", Locale.KOREA).format(new Date());
+                    for (Exam exam : task.getResult()) {
+                        if (safe(exam.getDate()).compareTo(today) <= 0) exams.add(exam);
+                    }
 
                     // 날짜가 최신인 시험부터 표시한다.
                     exams.sort((first, second) -> {
@@ -363,16 +372,10 @@ public class CommunityFragment extends Fragment {
                             name = exam.getId();
                         }
 
-                        String date = safe(exam.getDate());
-
-                        labels.add(
-                                date.isEmpty()
-                                        ? name
-                                        : name + " (" + date + ")"
-                        );
+                        labels.add(name);
                     }
 
-                    setItems(spinnerExam, labels);
+                    setExamItems(labels);
                     spinnerExam.setEnabled(true);
                     examsLoaded = true;
                     if (pendingSelection != null) {
@@ -737,6 +740,41 @@ public class CommunityFragment extends Fragment {
         spinnerSubject.setEnabled(enabled);
         spinnerElective.setEnabled(enabled);
         spinnerQuestion.setEnabled(enabled);
+    }
+
+    // 시험 목록: 접혀 있을 땐 정식 이름 한 줄, 펼치면 "정식 이름 / 종류 배지 · 날짜" 두 줄
+    private void setExamItems(List<String> names) {
+        final List<Exam> shown = new ArrayList<>(exams);
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(
+                requireContext(), android.R.layout.simple_spinner_item, new ArrayList<>(names)) {
+            @NonNull
+            @Override
+            public View getDropDownView(int position, View convertView, @NonNull ViewGroup parent) {
+                View row = convertView;
+                if (row == null || row.findViewById(R.id.community_exam_name) == null) {
+                    row = LayoutInflater.from(getContext()).inflate(R.layout.item_community_exam, parent, false);
+                }
+                Exam exam = shown.get(position);
+                ((TextView) row.findViewById(R.id.community_exam_name)).setText(getItem(position));
+
+                TextView type = row.findViewById(R.id.community_exam_type);
+                type.setText(exam.getType());
+                if ("교육청".equals(exam.getType())) {
+                    type.setBackgroundResource(R.drawable.bg_badge_education);
+                    type.setTextColor(ContextCompat.getColor(getContext(), R.color.badge_education_text));
+                } else if ("사설".equals(exam.getType())) {
+                    type.setBackgroundResource(R.drawable.bg_badge_private);
+                    type.setTextColor(ContextCompat.getColor(getContext(), R.color.badge_private_text));
+                } else {
+                    type.setBackgroundResource(R.drawable.bg_badge_kice);
+                    type.setTextColor(ContextCompat.getColor(getContext(), R.color.badge_kice_text));
+                }
+
+                ((TextView) row.findViewById(R.id.community_exam_date)).setText(ExamReminder.dayText(exam.getDate()));
+                return row;
+            }
+        };
+        spinnerExam.setAdapter(adapter);
     }
 
     private void setItems(Spinner spinner, List<String> labels) {

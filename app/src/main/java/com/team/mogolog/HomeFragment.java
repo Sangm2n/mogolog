@@ -123,35 +123,36 @@ public class HomeFragment extends Fragment {
         setScore(view, R.id.home_math_score, recent.get(Subjects.COMMON[1]));
         setScore(view, R.id.home_english_score, recent.get(Subjects.COMMON[2]));
 
-        Score inquiry = null;
-        if (exam != null && exam.getSubjects() != null) {
-            for (String subject : exam.getSubjects()) {
-                if (!java.util.Arrays.asList(Subjects.COMMON).contains(subject) && recent.containsKey(subject)) {
-                    inquiry = recent.get(subject);
-                    break;
-                }
-            }
+        // 탐구 과목 최대 2개 (시험 과목 순서 → 사탐 → 과탐 순으로 찾기)
+        List<Score> inquiries = new ArrayList<>();
+        List<String> order = new ArrayList<>();
+        if (exam != null && exam.getSubjects() != null) order.addAll(exam.getSubjects());
+        order.addAll(java.util.Arrays.asList(Subjects.SOCIAL_INQUIRY));
+        order.addAll(java.util.Arrays.asList(Subjects.SCIENCE_INQUIRY));
+        for (String subject : order) {
+            if (inquiries.size() >= 2) break;
+            if (java.util.Arrays.asList(Subjects.COMMON).contains(subject)) continue;
+            Score score = recent.get(subject);
+            if (score != null && !inquiries.contains(score)) inquiries.add(score);
         }
-        if (inquiry == null) {
-            // Older exam documents can omit the subject list.
-            for (String subject : Subjects.SOCIAL_INQUIRY) {
-                if (recent.containsKey(subject)) {
-                    inquiry = recent.get(subject);
-                    break;
-                }
-            }
-        }
-        if (inquiry == null) {
-            for (String subject : Subjects.SCIENCE_INQUIRY) {
-                if (recent.containsKey(subject)) {
-                    inquiry = recent.get(subject);
-                    break;
-                }
-            }
-        }
+
+        Score inquiry = inquiries.size() >= 1 ? inquiries.get(0) : null;
         TextView inquiryLabel = view.findViewById(R.id.home_inquiry_subject);
         inquiryLabel.setText(inquiry == null ? getString(R.string.subject_inquiry_label) : inquiry.getSubject());
         setScore(view, R.id.home_inquiry_score, inquiry);
+
+        Score inquiry2 = inquiries.size() >= 2 ? inquiries.get(1) : null;
+        TextView inquiry2Label = view.findViewById(R.id.home_inquiry2_subject);
+        TextView inquiry2Score = view.findViewById(R.id.home_inquiry2_score);
+        if (inquiry2 == null) {
+            inquiry2Label.setVisibility(View.GONE);
+            inquiry2Score.setVisibility(View.GONE);
+        } else {
+            inquiry2Label.setText(inquiry2.getSubject());
+            setScore(view, R.id.home_inquiry2_score, inquiry2);
+            inquiry2Label.setVisibility(View.VISIBLE);
+            inquiry2Score.setVisibility(View.VISIBLE);
+        }
     }
 
     private void setScore(View view, int viewId, Score score) {
@@ -239,10 +240,10 @@ public class HomeFragment extends Fragment {
         if (message != 0) {
             status.setText(message);
         }
-        view.findViewById(R.id.home_data_retry).setVisibility(
-                !data.loading && !model.isDemo() ? View.VISIBLE : View.GONE);
+        // 다시 불러오기·예시 데이터 버튼은 시연·실사용에서 숨김 (홈 탭에 올 때마다 자동으로 다시 불러옴)
+        view.findViewById(R.id.home_data_retry).setVisibility(View.GONE);
         TextView demo = view.findViewById(R.id.home_demo_action);
-        demo.setVisibility(model.demoAvailable() ? View.VISIBLE : View.GONE);
+        demo.setVisibility(View.GONE);
         demo.setText(model.isDemo() ? R.string.home_demo_disable : R.string.home_demo_enable);
     }
 }

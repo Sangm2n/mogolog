@@ -8,6 +8,7 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="question_review_drafts.xml" />
     <exclude domain="sharedpref" path="question_photo_uploads.xml" />
+    <exclude domain="sharedpref" path="question_camera_permission.xml" />
     <!--
    <include domain="sharedpref" path="."/>
    <exclude domain="sharedpref" path="device.xml"/>

@@ -6,6 +6,7 @@ import android.view.View;
 import android.view.ViewGroup;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -43,6 +44,20 @@ public class MainActivity extends AppCompatActivity {
         // Register after the initial selection: the menu already checks Home on inflation.
         // Reselecting a tab afterwards leaves its current screen untouched.
         bottomNavigation.setOnItemReselectedListener(item -> { });
+
+        // 뒤로가기: 기록·커뮤니티 탭에서는 홈 탭으로, 홈 탭에서만 앱 나가기
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (bottomNavigation.getSelectedItemId() != R.id.nav_home) {
+                    bottomNavigation.setSelectedItemId(R.id.nav_home);
+                } else {
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                    setEnabled(true);
+                }
+            }
+        });
     }
 
     private void applyWindowInsets() {

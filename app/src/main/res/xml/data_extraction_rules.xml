@@ -7,6 +7,7 @@
     <cloud-backup>
         <exclude domain="sharedpref" path="question_review_drafts.xml" />
         <exclude domain="sharedpref" path="question_photo_uploads.xml" />
+        <exclude domain="sharedpref" path="question_camera_permission.xml" />
         <!-- TODO: Use <include> and <exclude> to control what is backed up.
         <include .../>
         <exclude .../>
@@ -15,6 +16,7 @@
     <device-transfer>
         <exclude domain="sharedpref" path="question_review_drafts.xml" />
         <exclude domain="sharedpref" path="question_photo_uploads.xml" />
+        <exclude domain="sharedpref" path="question_camera_permission.xml" />
     </device-transfer>
     <!--
     <device-transfer>

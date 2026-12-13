@@ -392,6 +392,7 @@
                         android:background="@drawable/bg_input"
                         android:hint="0~100"
                         android:inputType="number"
+                        android:imeOptions="actionNext"
                         android:maxLength="3"
                         android:paddingStart="12dp"
                         android:paddingEnd="12dp" />
@@ -414,6 +415,7 @@
                         android:background="@drawable/bg_input"
                         android:hint="선택"
                         android:inputType="number"
+                        android:imeOptions="actionDone"
                         android:maxLength="1"
                         android:paddingStart="12dp"
                         android:paddingEnd="12dp" />

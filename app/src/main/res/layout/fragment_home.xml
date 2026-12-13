@@ -244,6 +244,7 @@
                 android:id="@+id/home_recent_scores"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:gravity="center_vertical"
                 android:layout_marginTop="@dimen/space_10"
                 android:baselineAligned="false"
                 android:orientation="horizontal">
@@ -305,6 +306,7 @@
 
                 </LinearLayout>
 
+                <!-- 탐구: 두 과목을 위아래로 -->
                 <LinearLayout style="@style/HomeScoreTile">
 
                     <TextView
@@ -313,7 +315,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/subject_inquiry_label"
-                        tools:text="생명 Ⅰ" />
+                        tools:text="생활과윤리" />
 
                     <TextView
                         android:id="@+id/home_inquiry_score"
@@ -321,7 +323,28 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/value_placeholder"
-                        tools:text="41" />
+                        android:textSize="16sp"
+                        tools:text="45" />
+
+                    <TextView
+                        android:id="@+id/home_inquiry2_subject"
+                        style="@style/TextLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:visibility="gone"
+                        tools:text="지구과학1"
+                        tools:visibility="visible" />
+
+                    <TextView
+                        android:id="@+id/home_inquiry2_score"
+                        style="@style/TextTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textSize="16sp"
+                        android:visibility="gone"
+                        tools:text="41"
+                        tools:visibility="visible" />
 
                 </LinearLayout>
 
