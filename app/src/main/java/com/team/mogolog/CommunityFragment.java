@@ -7,12 +7,6 @@ import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
-import android.widget.EditText;
-import android.view.inputmethod.EditorInfo;
-import androidx.appcompat.app.AlertDialog;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
-import androidx.core.view.WindowInsetsControllerCompat;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import androidx.core.content.ContextCompat;
@@ -50,7 +44,6 @@ public class CommunityFragment extends Fragment {
 
     private TextView scopeSummary;
     private View scopePanel;
-    private EditText numberSearch;
     private ChipGroup questionChips;
     private HorizontalScrollView questionStrip;
     private Spinner spinnerExam;
@@ -120,13 +113,6 @@ public class CommunityFragment extends Fragment {
         if (savedInstanceState != null) chatSelected = savedInstanceState.getBoolean("chatSelected", false);
         view.findViewById(R.id.communityTabQuestions).setOnClickListener(v -> switchCommunityTab(false));
         view.findViewById(R.id.communityTabChat).setOnClickListener(v -> switchCommunityTab(true));
-        numberSearch = view.findViewById(R.id.communityNumberSearch);
-        view.findViewById(R.id.communitySearchSubmit).setOnClickListener(v -> searchNumber());
-        numberSearch.setOnEditorActionListener((v, action, event) -> {
-            if (action != EditorInfo.IME_ACTION_SEARCH) return false;
-            searchNumber();
-            return true;
-        });
         view.findViewById(R.id.communityMyQuestions).setOnClickListener(v -> {
             if (getChildFragmentManager().findFragmentByTag("my_questions") == null) {
                 new MyQuestionsDialog().showNow(getChildFragmentManager(), "my_questions");
@@ -217,43 +203,6 @@ public class CommunityFragment extends Fragment {
 
         switchCommunityTab(chatSelected);
         loadExams();
-    }
-
-    private void searchNumber() {
-        String text = numberSearch.getText().toString().trim();
-        int number = text.isEmpty() ? 0 : Integer.parseInt(text);
-        if (selectedSubject == null || getQuestionCount() == 0 || number > getQuestionCount()) {
-            numberSearch.setError("선택한 시험·과목의 문항 번호를 입력해주세요.");
-            return;
-        }
-        WindowInsetsControllerCompat keyboard = ViewCompat.getWindowInsetsController(numberSearch);
-        if (keyboard != null) keyboard.hide(WindowInsetsCompat.Type.ime());
-        if (questionNumbers.contains(number)) {
-            selectNumber(number);
-        } else if ((Subjects.COMMON[0].equals(selectedSubject) && number <= 34)
-                || (Subjects.COMMON[1].equals(selectedSubject) && number <= 22)) {
-            selectElectiveAndNumber(0, number);
-        } else {
-            String[] choices = electives.subList(1, electives.size()).toArray(new String[0]);
-            new AlertDialog.Builder(requireContext()).setTitle(number + "번 선택과목")
-                    .setItems(choices, (dialog, index) -> selectElectiveAndNumber(index + 1, number))
-                    .show();
-        }
-    }
-
-    private void selectElectiveAndNumber(int position, int number) {
-        selectedElective = electives.get(position);
-        spinnerElective.setSelection(position);
-        applyingSelection = true;
-        rebuildQuestions();
-        applyingSelection = false;
-        selectNumber(number);
-    }
-
-    private void selectNumber(int number) {
-        selectedQuestionNumber = number;
-        spinnerQuestion.setSelection(questionNumbers.indexOf(number));
-        showSelection();
     }
 
     String examLabel(String id) {
@@ -649,7 +598,6 @@ public class CommunityFragment extends Fragment {
         String scope = examName + " · " + selectedSubject;
         if (hasElective) scope += "(" + (selectedElective == null ? "공통" : selectedElective) + ")";
         scopeSummary.setText(chatSelected ? examName + " · 전체 채팅  ▾" : scope + "  ▾");
-        numberSearch.setText(selectedQuestionNumber == 0 ? "" : String.valueOf(selectedQuestionNumber));
         renderQuestionChips();
 
         if (getQuestionCount() <= 0) {
@@ -719,7 +667,7 @@ public class CommunityFragment extends Fragment {
         if (root == null) return;
         for (int id : new int[]{R.id.communityQuestionStrip, R.id.communityPosts,
                 R.id.textCommunityStatus, R.id.buttonCommunityWrite, R.id.communityMyQuestions,
-                R.id.communitySearchBar, R.id.communitySubjectLabel, R.id.spinnerCommunitySubject})
+                R.id.communitySubjectLabel, R.id.spinnerCommunitySubject})
             root.findViewById(id).setVisibility(chat ? View.GONE : View.VISIBLE);
         for (int id : new int[]{R.id.communityMessages, R.id.communityChatStatus, R.id.communityChatComposer})
             root.findViewById(id).setVisibility(chat ? View.VISIBLE : View.GONE);

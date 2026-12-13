@@ -196,7 +196,9 @@ public class HomeFragment extends Fragment {
         List<ScoreTrendView.Point> trend = new ArrayList<>();
         for (Score score : data.datedScores(subject)) {
             Exam exam = data.exam(score.getExamId());
-            trend.add(new ScoreTrendView.Point(shortLabel(exam), score.getRawScore()));
+            // 앞에 연도 두 자리 붙이기 (예: 26 6모)
+            String label = exam.getDate().substring(2, 4) + " " + shortLabel(exam);
+            trend.add(new ScoreTrendView.Point(label, score.getRawScore()));
         }
         ScoreTrendView chart = view.findViewById(R.id.home_score_trend_chart);
         chart.setPoints(trend);

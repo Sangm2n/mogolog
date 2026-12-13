@@ -226,6 +226,14 @@ public class ExamDetailActivity extends AppCompatActivity {
     void loadStats() {
         final Score my = scores.get(subject);
         final String statSubject = subject;
+
+        // 통계에 동의하지 않은 성적이면 통계를 보여주지 않음
+        if (!my.isStatsIncluded()) {
+            binding.examDetailStatsHidden.setText("통계에 동의하지 않아 평균과 상위 %를 볼 수 없어요");
+            return;
+        }
+        binding.examDetailStatsHidden.setText("응시자가 10명 이상 모이면 평균과 상위 %를 보여드려요");
+
         FirebaseFirestore.getInstance()
                 .collection(FirestorePaths.SCORES)
                 .whereEqualTo("examId", examId)
