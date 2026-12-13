@@ -47,11 +47,18 @@ public class MainActivity extends AppCompatActivity {
 
     private void applyWindowInsets() {
         View root = findViewById(R.id.main);
+        View navigationDivider = findViewById(R.id.bottom_nav_divider);
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             Insets safeArea = insets.getInsets(WindowInsetsCompat.Type.systemBars()
                     | WindowInsetsCompat.Type.displayCutout());
-            // The root owns the top/side insets; the navigation bar owns the bottom.
-            view.setPadding(safeArea.left, safeArea.top, safeArea.right, 0);
+            boolean keyboardVisible = insets.isVisible(WindowInsetsCompat.Type.ime());
+            int bottomPadding = keyboardVisible
+                    ? Math.max(safeArea.bottom, insets.getInsets(WindowInsetsCompat.Type.ime()).bottom)
+                    : 0;
+            view.setPadding(safeArea.left, safeArea.top, safeArea.right, bottomPadding);
+            int navigationVisibility = keyboardVisible ? View.GONE : View.VISIBLE;
+            bottomNavigation.setVisibility(navigationVisibility);
+            navigationDivider.setVisibility(navigationVisibility);
             return insets;
         });
 

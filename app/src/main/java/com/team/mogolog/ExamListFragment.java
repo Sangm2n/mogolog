@@ -22,6 +22,14 @@ import com.team.mogolog.model.Exam;
 import com.team.mogolog.model.FirestorePaths;
 import com.team.mogolog.model.Score;
 
+import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.Tasks;
+import com.google.firebase.firestore.QuerySnapshot;
+import com.google.firebase.firestore.Source;
+import com.google.firebase.firestore.WriteBatch;
+import com.team.mogolog.model.Note;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -105,6 +113,63 @@ public class ExamListFragment extends Fragment {
                 });
     }
 
+    private void confirmDelete(Exam exam) {
+        String uid = FirebaseAuth.getInstance().getUid();
+        if (uid == null) return;
+        new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                .setTitle("시험 기록 삭제")
+                .setMessage(exam.getName() + "의 내 성적과 오답 노트를 모두 삭제할까요? 삭제 후에는 복구할 수 없습니다.")
+                .setNegativeButton("취소", null)
+                .setPositiveButton("삭제", (dialog, which) -> deleteExamRecord(uid, exam))
+                .show();
+    }
+
+    private void deleteExamRecord(String uid, Exam exam) {
+        String examId = exam.getId();
+        FirebaseFirestore db = FirebaseFirestore.getInstance();
+        ReviewDrafts drafts = new ReviewDrafts(requireContext(), uid);
+        Set<String> draftIds = new HashSet<>();
+        if (exam.getQuestionCounts() != null) {
+            for (Map.Entry<String, Integer> subject : exam.getQuestionCounts().entrySet()) {
+                if (subject.getValue() == null) continue;
+                for (int number = 1; number <= subject.getValue(); number++) {
+                    draftIds.add(Note.makeId(uid, examId, subject.getKey(), number));
+                }
+            }
+        }
+        Task<QuerySnapshot> scores = db.collection(FirestorePaths.SCORES).whereEqualTo("uid", uid)
+                .whereEqualTo("examId", examId).get(Source.SERVER);
+        Task<QuerySnapshot> notes = db.collection(FirestorePaths.NOTES).whereEqualTo("uid", uid)
+                .whereEqualTo("examId", examId).get(Source.SERVER);
+        Tasks.whenAll(scores, notes).onSuccessTask(ignored -> {
+            if (!uid.equals(FirebaseAuth.getInstance().getUid())) {
+                throw new IllegalStateException("로그인 상태가 변경되었습니다.");
+            }
+            WriteBatch batch = db.batch();
+            for (DocumentSnapshot document : scores.getResult()) {
+                Score score = document.toObject(Score.class);
+                if (score != null && score.getWrongNumbers() != null) {
+                    for (Integer number : score.getWrongNumbers()) {
+                        if (number != null) draftIds.add(Note.makeId(uid, examId, score.getSubject(), number));
+                    }
+                }
+                batch.delete(document.getReference());
+            }
+            for (DocumentSnapshot document : notes.getResult()) {
+                draftIds.add(document.getId());
+                batch.delete(document.getReference());
+            }
+            return batch.commit();
+        }).addOnCompleteListener(task -> {
+            if (task.isSuccessful()) drafts.clearDeletedQuestions(draftIds);
+            if (!isAdded() || getView() == null) return;
+            if (task.isSuccessful()) loadMyScores();
+            android.widget.Toast.makeText(requireContext(), task.isSuccessful()
+                    ? "시험 기록과 오답 노트를 삭제했습니다." : "삭제하지 못했습니다. 연결과 권한을 확인해주세요.",
+                    android.widget.Toast.LENGTH_LONG).show();
+        });
+    }
+
     // 고른 종류만 보여주기
     private void showExams() {
         List<Exam> result = new ArrayList<>();
@@ -149,6 +214,8 @@ public class ExamListFragment extends Fragment {
 
         public void bind(Exam exam) {
             cardBinding.examCardName.setText(exam.getName());
+            cardBinding.examCardDelete.setVisibility(View.VISIBLE);
+            cardBinding.examCardDelete.setOnClickListener(v -> confirmDelete(exam));
 
             cardBinding.examCardType.setText(exam.getType());
             if ("교육청".equals(exam.getType())) {

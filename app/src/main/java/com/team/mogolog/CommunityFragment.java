@@ -5,6 +5,12 @@ import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.EditText;
+import android.view.inputmethod.EditorInfo;
+import androidx.appcompat.app.AlertDialog;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import androidx.core.content.ContextCompat;
@@ -39,6 +45,7 @@ public class CommunityFragment extends Fragment {
 
     private TextView scopeSummary;
     private View scopePanel;
+    private EditText numberSearch;
     private ChipGroup questionChips;
     private HorizontalScrollView questionStrip;
     private Spinner spinnerExam;
@@ -108,7 +115,18 @@ public class CommunityFragment extends Fragment {
         if (savedInstanceState != null) chatSelected = savedInstanceState.getBoolean("chatSelected", false);
         view.findViewById(R.id.communityTabQuestions).setOnClickListener(v -> switchCommunityTab(false));
         view.findViewById(R.id.communityTabChat).setOnClickListener(v -> switchCommunityTab(true));
-        switchCommunityTab(chatSelected);
+        numberSearch = view.findViewById(R.id.communityNumberSearch);
+        view.findViewById(R.id.communitySearchSubmit).setOnClickListener(v -> searchNumber());
+        numberSearch.setOnEditorActionListener((v, action, event) -> {
+            if (action != EditorInfo.IME_ACTION_SEARCH) return false;
+            searchNumber();
+            return true;
+        });
+        view.findViewById(R.id.communityMyQuestions).setOnClickListener(v -> {
+            if (getChildFragmentManager().findFragmentByTag("my_questions") == null) {
+                new MyQuestionsDialog().showNow(getChildFragmentManager(), "my_questions");
+            }
+        });
 
         if (savedInstanceState != null && pendingSelection == null) {
             pendingSelection = CommunitySelection.fromBundle(savedInstanceState.getBundle(STATE_SELECTION));
@@ -186,13 +204,58 @@ public class CommunityFragment extends Fragment {
         scopeSummary.setOnClickListener(v -> {
             boolean opening = scopePanel.getVisibility() != View.VISIBLE;
             scopePanel.setVisibility(opening ? View.VISIBLE : View.GONE);
-            scopeSummary.setContentDescription(opening
-                    ? "시험·과목 선택 메뉴 닫기" : "시험·과목 선택 메뉴 열기");
+            scopeSummary.setContentDescription((chatSelected ? "시험" : "시험·과목")
+                    + (opening ? " 선택 메뉴 닫기" : " 선택 메뉴 열기"));
         });
         view.findViewById(R.id.buttonCommunityScopeDone).setOnClickListener(v ->
                 scopePanel.setVisibility(View.GONE));
 
+        switchCommunityTab(chatSelected);
         loadExams();
+    }
+
+    private void searchNumber() {
+        String text = numberSearch.getText().toString().trim();
+        int number = text.isEmpty() ? 0 : Integer.parseInt(text);
+        if (selectedSubject == null || getQuestionCount() == 0 || number > getQuestionCount()) {
+            numberSearch.setError("선택한 시험·과목의 문항 번호를 입력해주세요.");
+            return;
+        }
+        WindowInsetsControllerCompat keyboard = ViewCompat.getWindowInsetsController(numberSearch);
+        if (keyboard != null) keyboard.hide(WindowInsetsCompat.Type.ime());
+        if (questionNumbers.contains(number)) {
+            selectNumber(number);
+        } else if ((Subjects.COMMON[0].equals(selectedSubject) && number <= 34)
+                || (Subjects.COMMON[1].equals(selectedSubject) && number <= 22)) {
+            selectElectiveAndNumber(0, number);
+        } else {
+            String[] choices = electives.subList(1, electives.size()).toArray(new String[0]);
+            new AlertDialog.Builder(requireContext()).setTitle(number + "번 선택과목")
+                    .setItems(choices, (dialog, index) -> selectElectiveAndNumber(index + 1, number))
+                    .show();
+        }
+    }
+
+    private void selectElectiveAndNumber(int position, int number) {
+        selectedElective = electives.get(position);
+        spinnerElective.setSelection(position);
+        applyingSelection = true;
+        rebuildQuestions();
+        applyingSelection = false;
+        selectNumber(number);
+    }
+
+    private void selectNumber(int number) {
+        selectedQuestionNumber = number;
+        spinnerQuestion.setSelection(questionNumbers.indexOf(number));
+        showSelection();
+    }
+
+    String examLabel(String id) {
+        for (Exam exam : exams) {
+            if (exam.getId().equals(id) && !safe(exam.getName()).isEmpty()) return exam.getName();
+        }
+        return safe(id);
     }
 
     private void loadExams() {
@@ -418,9 +481,9 @@ public class CommunityFragment extends Fragment {
         setItems(spinnerSubject, subjects);
         spinnerSubject.setEnabled(!subjects.isEmpty());
 
+        chatController.select(exam.getId(), subjects);
         if (subjects.isEmpty()) {
             postsController.clear();
-            if (chatController != null) chatController.clear();
             electives.clear();
             questionNumbers.clear();
 
@@ -431,7 +494,7 @@ public class CommunityFragment extends Fragment {
             spinnerQuestion.setEnabled(false);
             layoutElective.setVisibility(View.GONE);
 
-            scopeSummary.setText("과목 정보가 없는 시험입니다");
+            scopeSummary.setText(chatSelected ? examLabel(exam.getId()) + " · 전체 채팅  ▾" : "과목 정보가 없는 시험입니다");
             questionChips.removeAllViews();
             textSelection.setText("이 시험에는 과목 정보가 없습니다.");
             textStatus.setText(
@@ -466,7 +529,7 @@ public class CommunityFragment extends Fragment {
                 labels.add(elective);
             }
 
-            layoutElective.setVisibility(View.VISIBLE);
+            layoutElective.setVisibility(chatSelected ? View.GONE : View.VISIBLE);
             spinnerElective.setEnabled(true);
         } else {
             labels.add("공통");
@@ -582,12 +645,12 @@ public class CommunityFragment extends Fragment {
         textSelection.setText(summary.toString());
         String scope = examName + " · " + selectedSubject;
         if (hasElective) scope += "(" + (selectedElective == null ? "공통" : selectedElective) + ")";
-        scopeSummary.setText(scope + "  ▾");
+        scopeSummary.setText(chatSelected ? examName + " · 전체 채팅  ▾" : scope + "  ▾");
+        numberSearch.setText(selectedQuestionNumber == 0 ? "" : String.valueOf(selectedQuestionNumber));
         renderQuestionChips();
 
         if (getQuestionCount() <= 0) {
             postsController.clear();
-            if (chatController != null) chatController.clear();
             textStatus.setText(
                     "이 과목의 문항 수 정보가 없습니다.\n"
                             + "시험 데이터의 questionCounts를 확인해주세요."
@@ -597,7 +660,6 @@ public class CommunityFragment extends Fragment {
                     selectedExam.getId(), examName, selectedSubject,
                     selectedElective, selectedQuestionNumber, questionNumbers
             );
-            chatController.select(selectedExam.getId(), selectedSubject, selectedElective);
         }
     }
 
@@ -653,12 +715,20 @@ public class CommunityFragment extends Fragment {
         View root = getView();
         if (root == null) return;
         for (int id : new int[]{R.id.communityQuestionStrip, R.id.communityPosts,
-                R.id.textCommunityStatus, R.id.buttonCommunityWrite})
+                R.id.textCommunityStatus, R.id.buttonCommunityWrite, R.id.communityMyQuestions,
+                R.id.communitySearchBar, R.id.communitySubjectLabel, R.id.spinnerCommunitySubject})
             root.findViewById(id).setVisibility(chat ? View.GONE : View.VISIBLE);
         for (int id : new int[]{R.id.communityMessages, R.id.communityChatStatus, R.id.communityChatComposer})
             root.findViewById(id).setVisibility(chat ? View.VISIBLE : View.GONE);
         root.findViewById(R.id.communityTabQuestions).setBackgroundResource(chat ? android.R.color.transparent : R.drawable.bg_card);
         root.findViewById(R.id.communityTabChat).setBackgroundResource(chat ? R.drawable.bg_card : android.R.color.transparent);
+        layoutElective.setVisibility(!chat && electives.size() > 1 ? View.VISIBLE : View.GONE);
+        if (selectedExam != null && selectedSubject != null) {
+            showSelection();
+        } else if (selectedExam != null) {
+            scopeSummary.setText(chat ? examLabel(selectedExam.getId()) + " · 전체 채팅  ▾" : "과목 정보가 없는 시험입니다");
+        }
+        scopeSummary.setContentDescription(chat ? "시험 선택" : "시험·과목 선택");
         setCommunityActive(communityActive);
     }
 
